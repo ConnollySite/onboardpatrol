@@ -225,6 +225,11 @@
   }
   function render() {
     var list = buildRows(), box = $('rows');
+    if (!lastOk) {   // nothing received yet: say it is loading, not that there is no crew
+      staticSig = '';
+      box.innerHTML = '<div class="empty">⏳ Loading today\'s teams…<small>Please wait a few seconds while the information is fetched.</small></div>';
+      return;
+    }
     if (!list.length) {
       staticSig = '';
       box.innerHTML = '<div class="empty">No crew received from the Duty Roster for today<small>In the Duty Roster open today, press "Mark day as ready" and wait a minute. The names appear here automatically.</small></div>';
@@ -322,6 +327,7 @@
       setStatus(false, lastOk ? 'No connection - showing the last update (' + new Date(lastOk).toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit' }) + ')' : 'No connection');
     });
   }
+  try { render(); } catch (e) {}   // shows "Loading…" until the first answer arrives
   load();
   setInterval(load, REFRESH_MS);
 
