@@ -1,1428 +1,267 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>On-Board Patrol</title>
-<style>
-  * { box-sizing: border-box; }
-  :root {
-    --bg:#0f172a; --card:#1e293b; --line:#334155; --ink:#f1f5f9; --sub:#94a3b8;
-    --blue:#2563eb; --blue-d:#1d4ed8; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171;
-  }
-  body {
-    font-family: -apple-system, Segoe UI, Roboto, sans-serif;
-    margin: 0; background: var(--bg); color: var(--ink); min-height: 100vh;
-    display: flex; flex-direction: column; align-items: center;
-    padding: 24px 16px calc(24px + env(safe-area-inset-bottom));
-  }
-  h1 { font-size: 20px; margin: 0 0 20px; text-align: center; }
-  .sub { color: var(--sub); font-size: 14px; margin-bottom: 20px; text-align: center; }
-  .card { background: var(--card); border-radius: 16px; padding: 20px; width: 100%; max-width: 420px; margin-bottom: 16px; }
-  .hidden { display: none !important; }
-  #annBar { width: 100%; max-width: 420px; box-sizing: border-box; margin: 8px 0 12px; border-left: 5px solid #1D4ED8; background: #fff; border-radius: 10px; padding: 10px 12px; box-shadow: 0 1px 4px rgba(15,23,42,.12); }
-  #annBar .at { font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #1D4ED8; margin-bottom: 4px; }
-  #annBar .ai { font-size: 15px; font-weight: 600; line-height: 1.35; color: #0F172A; padding: 3px 0; }
-  #annBar .ai + .ai { border-top: 1px dashed #D5DCE6; margin-top: 3px; padding-top: 6px; }
-  #annBar .am { overflow: hidden; white-space: nowrap; padding: 3px 0; }
-  #annBar .am span { display: inline-block; font-size: 15px; font-weight: 600; color: #0F172A; will-change: transform; }
-  label { display: block; font-size: 13px; color: #cbd5e1; margin-bottom: 6px; margin-top: 14px; }
-  input, select {
-    width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--line);
-    background: var(--bg); color: var(--ink); font-size: 16px;
-  }
-  button {
-    width: 100%; padding: 14px; border-radius: 10px; border: none; background: var(--blue);
-    color: #fff; font-size: 16px; font-weight: 600; margin-top: 18px; cursor: pointer;
-  }
-  button:active { background: var(--blue-d); }
-  button:disabled { opacity: .55; }
-  button.ghost { background: var(--line); }
-  button.small { width: auto; padding: 8px 14px; font-size: 13px; margin-top: 0; }
-  .teamname { font-size: 15px; color: var(--sub); text-align: center; margin-bottom: 6px; }
-  .devcode { text-align: center; font-size: 13px; color: #64748b; margin-top: 14px; word-break: break-all; }
-  .note { font-size: 13px; color: var(--sub); margin-top: 10px; line-height: 1.4; }
-  .note.warn { color: var(--warn); }
-  .preview { font-size: 13px; color: var(--ok); margin-top: 8px; min-height: 18px; word-break: break-all; }
-
-  .topline { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .topline .t { font-weight: 700; font-size: 17px; }
-  .topline .d { font-size: 12px; color: var(--sub); word-break: break-all; }
-  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--sub); margin-right: 6px; }
-  .dot.on { background: var(--ok); } .dot.off { background: var(--bad); }
-  .status { font-size: 13px; color: var(--sub); margin-top: 8px; }
-
-  .scanzone { border: 2px dashed var(--line); border-radius: 16px; padding: 22px 14px; text-align: center; margin-top: 14px; transition: all .15s; }
-  .scanzone.listening { border-color: var(--blue); background: rgba(37,99,235,.10); }
-  .scanzone.ok { border-color: var(--ok); background: rgba(74,222,128,.10); border-style: solid; }
-  .scanzone.warn { border-color: var(--warn); background: rgba(251,191,36,.10); border-style: solid; }
-  .scanzone .big { font-size: 18px; font-weight: 700; }
-  .scanzone .small { font-size: 13px; color: var(--sub); margin-top: 6px; }
-  .scanzone button { margin-top: 14px; }
-  .scanzone button.stop { background: var(--line); }
-  .linkbtn { background: none; color: var(--sub); font-size: 13px; text-decoration: underline; margin-top: 12px; padding: 6px; width: auto; }
-  .linkbtn:active { background: none; }
-  .manual { display: none; margin-top: 8px; }
-  .manual.show { display: block; }
-
-  .listhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-  .listhead h2 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--sub); }
-  .rec { border-top: 1px solid var(--line); padding: 10px 0; }
-  .rec:first-child { border-top: none; }
-  .rec .r1 { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 600; }
-  .rec .r1 .tm { color: var(--sub); font-weight: 400; font-size: 12.5px; white-space: nowrap; }
-  .rec .r2 { font-size: 12px; color: var(--sub); margin-top: 3px; word-break: break-all; }
-  .chip { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; margin-right: 6px; margin-top: 6px; }
-  .chip.ok { background: rgba(74,222,128,.15); color: var(--ok); }
-  .chip.warn { background: rgba(251,191,36,.15); color: var(--warn); }
-  .chip.bad { background: rgba(248,113,113,.15); color: var(--bad); }
-  .empty { font-size: 13px; color: var(--sub); }
-  .rec .mt { font-size: 14.5px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; margin-top: 4px; }
-
-  .planbtn { background: #0b1220; border: 1px solid var(--blue); color: #fff; margin-top: 14px; }
-  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 4px; }
-  .tab { width: auto; margin: 0; padding: 8px 14px; font-size: 13px; background: var(--line); border-radius: 999px; }
-  .tab.on { background: var(--blue); }
-  #crewCard .ch { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--sub); margin-bottom: 8px; }
-  #crewCard .cp { margin-top: 8px; } #crewCard .cp:first-of-type { margin-top: 0; }
-  #crewCard .cpn { font-size: 12px; color: var(--sub); }
-  #crewCard .cn { font-size: 17px; font-weight: 700; padding: 3px 0; }
-  #crewCard .cno { font-size: 12.5px; color: var(--warn); font-weight: 400; }
-  .altbar { display: flex; gap: 10px; margin: 6px 0 4px; }
-  .altbar div { flex: 1; background: #0b1220; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
-  .altbar span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--sub); }
-  .altbar b { font-size: 18px; }
-  .tl { position: relative; margin: 14px 0 0 10px; padding-left: 22px; border-left: 3px solid var(--line); }
-  .stop { position: relative; padding: 0 0 18px; }
-  .stop::before { content: ''; position: absolute; left: -33px; top: 3px; width: 13px; height: 13px; border-radius: 50%; background: var(--bg); border: 3px solid var(--sub); }
-  .stop.note::before { border-color: var(--warn); }
-  .stop.done { opacity: .5; }
-  .stop.now::before { background: var(--ok); border-color: var(--ok); box-shadow: 0 0 0 5px rgba(74,222,128,.25); }
-  .stop .tm { font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums; }
-  .stop .st { font-size: 16px; font-weight: 700; margin: 2px 0; }
-  .stop .ins { font-size: 13px; color: #cbd5e1; }
-  .stop .nowtag { display: inline-block; font-size: 11px; font-weight: 700; color: #052e16; background: var(--ok); border-radius: 999px; padding: 2px 8px; margin-left: 8px; }
-  .duo { display: flex; gap: 10px; } .duo .planbtn { margin-top: 10px; position: relative; }
-  .newdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #f97316; margin-left: 8px; vertical-align: middle; }
-  #contentOverlay { position: fixed; inset: 0; z-index: 80; background: var(--bg); overflow-y: auto; padding: calc(14px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom)); }
-  #contentOverlay .cbox { max-width: 480px; margin: 0 auto; }
-  #contentOverlay .chead { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-  #contentOverlay .chead h2 { flex: 1; font-size: 20px; margin: 0; }
-  #contentOverlay .chead button { width: auto; margin: 0; padding: 10px 16px; font-size: 15px; }
-  #contentOverlay .ctext { white-space: pre-wrap; font-size: 17px; line-height: 1.5; margin-bottom: 14px; word-break: break-word; }
-  #contentOverlay .cmedia { margin-bottom: 14px; }
-  #contentOverlay .cmedia img, #contentOverlay .cmedia video { width: 100%; border-radius: 12px; background: #000; display: block; }
-  #contentOverlay .cmedia .frame { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; }
-  #contentOverlay .cmedia iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-  #contentOverlay a.ext { display: block; text-align: center; padding: 14px; border-radius: 10px; background: var(--line); color: #fff; text-decoration: none; font-weight: 600; }
-  #contentOverlay .tsearch { width: 100%; font-size: 17px; padding: 12px; border-radius: 12px; border: 1px solid #c9d2df; margin: 0 0 4px; box-sizing: border-box; }
-  #contentOverlay .titem { display: block; width: 100%; text-align: left; background: var(--card); border-radius: 12px; padding: 12px 14px; margin-top: 8px; border: 0; color: inherit; font: inherit; cursor: pointer; }
-  #contentOverlay .titem .tid { font-weight: 800; font-size: 17px; }
-  #contentOverlay .titem .tst { font-size: 11px; font-weight: 800; border-radius: 6px; padding: 1px 6px; margin-left: 6px; vertical-align: middle; }
-  #contentOverlay .titem .tst.R { background: #d1fae5; color: #065f46; } #contentOverlay .titem .tst.N { background: #e5e7eb; color: #374151; } #contentOverlay .titem .tst.T { background: #fee2e2; color: #991b1b; }
-  #contentOverlay .titem .trt { font-size: 14px; margin-top: 3px; } #contentOverlay .titem .twh { font-size: 13px; color: var(--sub); margin-top: 2px; }
-  #contentOverlay .late { color: #f87171; font-weight: 800; } #contentOverlay .ontime { color: #34d399; font-weight: 800; }
-  #contentOverlay .mv { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; background: var(--card); border-radius: 12px; overflow: hidden; }
-  #contentOverlay .mv td, #contentOverlay .mv th { padding: 7px 8px; border-bottom: 1px solid rgba(0,0,0,.06); text-align: left; }
-  #contentOverlay .mv th { font-size: 11px; text-transform: uppercase; color: var(--sub); }
-  #contentOverlay .mv tr.done td { color: var(--sub); } #contentOverlay .mv tr.cur td { background: rgba(250,204,21,.25); font-weight: 800; } #contentOverlay .mv tr.nxt td { background: rgba(56,189,248,.20); }
-  #contentOverlay .mv tr.bad td { background: rgba(239,68,68,.22); }
-  #contentOverlay .ttabs { display: flex; gap: 6px; margin-bottom: 10px; }
-  #contentOverlay .ttabs button { flex: 1; margin: 0; padding: 10px 4px; font-size: 14px; background: var(--card); color: inherit; border: 1px solid #c9d2df; }
-  #contentOverlay .ttabs button.on { background: #0E2A47; color: #fff; border-color: #0E2A47; }
-  #contentOverlay .brd td:first-child { font-weight: 800; white-space: nowrap; }
-  #contentOverlay .brd tr { cursor: pointer; }
-  #contentOverlay .emg { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--card); border-radius: 12px; padding: 14px; margin-top: 10px; }
-  #contentOverlay .emg .en { font-size: 17px; font-weight: 700; } #contentOverlay .emg .eo { font-size: 13px; color: var(--sub); margin-top: 2px; }
-  #contentOverlay .emg a.call { flex: none; background: #E5342A; color: #fff; text-decoration: none; font-weight: 800; font-size: 17px; padding: 12px 14px; border-radius: 10px; white-space: nowrap; }
-  #contentOverlay .citem { text-align: left; background: var(--card); margin-top: 10px; display: flex; justify-content: space-between; }
-  #noticeOverlay { position: fixed; inset: 0; z-index: 100; background: #0B1B33; overflow-y: auto; display: flex; align-items: flex-start; justify-content: center; padding: calc(16px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom)); }
-  #noticeOverlay .nbox { width: 100%; max-width: 480px; }
-  .nhead { color: #93C5FD; font-weight: 700; font-size: 12.5px; letter-spacing: .16em; text-transform: uppercase; text-align: center; padding: 6px 12px 12px; }
-  .ntext { background: #fff; color: #0B1B33; font-size: 22px; line-height: 1.4; font-weight: 700; padding: 22px 20px; border-radius: 14px; border-left: 6px solid #3B82F6; box-shadow: 0 10px 30px rgba(0,0,0,.35); white-space: pre-wrap; word-break: break-word; }
-  .nask { color: #CBD5E1; font-size: 14px; font-weight: 600; margin: 18px 2px 8px; }
-  #noticeWho button { font-size: 18px; padding: 16px 14px; margin-top: 10px; background: #16345E; color: #fff; border: 1px solid #2E5A8F; }
-  #noticeWho button:active { background: #1E4478; }
-  #noticeWho .confirmed { margin-top: 10px; padding: 16px 14px; border-radius: 10px; background: #12324A; color: #86EFAC; font-size: 18px; font-weight: 700; text-align: center; border: 1px solid #1F5A45; }
-  .nfoot { color: #94A3B8; font-size: 12px; text-align: center; margin-top: 14px; }
-  #toast {
-    position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px);
-    background: #0b1220; border: 1px solid var(--line); color: var(--ink); padding: 11px 16px; border-radius: 12px;
-    font-size: 14px; max-width: 88vw; opacity: 0; pointer-events: none; transition: all .2s; z-index: 50; text-align: center;
-  }
-  #toast.show { opacity: 1; transform: translate(-50%, 0); }
-</style>
-<link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0F172A">
-<meta name="mobile-web-app-capable" content="yes">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSS – Connolly Site System</title>
+<link rel="manifest" href="hub.webmanifest">
+<link rel="icon" type="image/png" href="hub-icon-192.png">
+<link rel="apple-touch-icon" href="hub-icon-apple.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="On-Board Patrol">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="icon" type="image/png" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CSS">
+<meta name="theme-color" content="#0B1B33">
+<style>
+  :root { --ink:#14202E; --mute:#5E6E80; --line:#E3E9F0; --bg:#EEF2F7; --card:#FFFFFF; --blue:#2563EB; --navy:#0B1B33; --shadow:0 1px 2px rgba(15,30,60,.06), 0 6px 18px rgba(15,30,60,.06); }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#E7EDF5; --mute:#97A8BB; --line:#223247; --bg:#08121E; --card:#0F1D2E; --blue:#5B8DEF; --shadow:none; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); -webkit-font-smoothing:antialiased; }
+
+  /* ---------- header: logo, title, the route line ---------- */
+  header { position:relative; overflow:hidden; color:#fff; background: radial-gradient(1200px 400px at 85% -10%, #1E4FD8 0%, transparent 60%), linear-gradient(160deg, #0B1B33 0%, #10284D 100%); padding:26px 18px 54px; }
+  .hwrap { max-width:980px; margin:0 auto; position:relative; z-index:1; display:flex; align-items:center; gap:16px; }
+  .logo { width:64px; height:64px; flex:none; filter: drop-shadow(0 6px 16px rgba(37,99,235,.45)); }
+  .logo svg { width:100%; height:100%; display:block; }
+  .titles { flex:1; min-width:0; }
+  .eyebrow { font-size:11px; letter-spacing:.16em; text-transform:uppercase; opacity:.7; }
+  h1 { margin:2px 0 0; font-size:clamp(20px, 4.4vw, 28px); font-weight:800; letter-spacing:-.01em; }
+  .clock { text-align:right; font-variant-numeric:tabular-nums; }
+  .clock b { display:block; font-size:24px; font-weight:800; }
+  .clock span { font-size:12px; opacity:.75; }
+  .route { position:absolute; left:0; right:0; bottom:16px; height:30px; opacity:.55; }
+  @media (max-width:560px) { .clock { display:none; } .logo { width:52px; height:52px; } }
+
+  main { max-width:980px; margin:-34px auto 0; padding:0 16px 10px; position:relative; z-index:2; }
+
+  /* ---------- search ---------- */
+  .search { display:flex; align-items:center; gap:10px; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:10px 14px; box-shadow:var(--shadow); }
+  .search input { flex:1; border:0; outline:none; background:transparent; color:inherit; font-size:16px; }
+  .search kbd { font-size:11px; color:var(--mute); border:1px solid var(--line); border-radius:6px; padding:1px 6px; }
+
+  /* ---------- top row: late trains + quick links ---------- */
+  .top { display:grid; grid-template-columns: 1fr; gap:12px; margin-top:12px; }
+  @media (max-width:760px) { .top { grid-template-columns:1fr; } }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 14px; box-shadow:var(--shadow); min-width:0; }
+  .panel h3 { margin:0 0 8px; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); display:flex; align-items:center; gap:8px; }
+  .ln-head { font-size:11px; color:var(--mute); margin-bottom:4px; display:flex; justify-content:space-between; gap:8px; }
+  .ln-head a { color:var(--blue); text-decoration:none; white-space:nowrap; font-weight:600; }
+  .ln-win { height:76px; overflow-y:auto; scrollbar-width:none; }
+  .ln-win::-webkit-scrollbar { display:none; }
+  .ln-row { display:grid; grid-template-columns:36px 44px 1fr auto; gap:6px; font-size:12px; line-height:19px; height:19px; white-space:nowrap; }
+  .ln-row span:nth-child(3) { overflow:hidden; text-overflow:ellipsis; }
+  .ln-row b { font-weight:800; } .ln-late { color:#DC2626; font-weight:800; }
+  .ln-note { font-size:12px; color:var(--mute); }
+  .chips { display:flex; flex-wrap:wrap; gap:4px; }
+  a.chip { background:transparent; border:1px solid var(--line); border-radius:999px; padding:3px 9px; font-size:11px; font-weight:700; text-decoration:none; color:inherit; white-space:nowrap; }
+  a.chip:hover, a.chip:focus-visible { border-color:var(--blue); color:var(--blue); outline:none; }
+  .hint { font-size:11px; color:var(--mute); margin:-2px 0 6px; }
+
+  /* ---------- sections and tiles ---------- */
+  .sec { margin-top:22px; }
+  .sec h2 { display:flex; align-items:center; gap:8px; font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--mute); margin:0 2px 10px; }
+  .sec h2 .dot { width:10px; height:10px; border-radius:50%; background:var(--acc); box-shadow:0 0 0 3px color-mix(in srgb, var(--acc) 22%, transparent); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:10px; }
+  a.app { position:relative; display:grid; grid-template-columns:42px 1fr; grid-template-rows:auto auto; column-gap:12px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 14px; text-decoration:none; color:inherit; box-shadow:var(--shadow); transition: transform .12s ease, border-color .12s ease, box-shadow .12s ease; }
+  a.app::before { content:''; position:absolute; left:0; top:12px; bottom:12px; width:3px; border-radius:0 3px 3px 0; background:var(--acc); opacity:.9; }
+  a.app:hover, a.app:focus-visible { transform:translateY(-2px); border-color:var(--acc); outline:none; }
+  a.app i { grid-row:1 / 3; width:42px; height:42px; border-radius:12px; display:grid; place-items:center; font-style:normal; font-size:21px; background: color-mix(in srgb, var(--acc) 12%, transparent); }
+  a.app b { font-size:15px; font-weight:700; }
+  a.app span { font-size:12px; color:var(--mute); line-height:1.35; }
+  .ql summary { list-style:none; cursor:pointer; }
+  .ql summary::-webkit-details-marker { display:none; }
+  .ql summary h2 { margin-bottom:10px; }
+  .ql-sub { text-transform:none; letter-spacing:0; font-weight:400; opacity:.8; }
+  .ql-car { margin-left:auto; transition:transform .15s; font-size:14px; }
+  .ql[open] .ql-car { transform:rotate(90deg); }
+  .ql summary:hover h2 { color:var(--blue); }
+  .hidden { display:none !important; }
+  .none { text-align:center; color:var(--mute); padding:30px 0; }
+
+  footer { max-width:980px; margin:26px auto 0; padding:18px 16px 30px; display:flex; align-items:center; gap:10px; justify-content:center; font-size:12px; color:var(--mute); }
+  footer svg { width:18px; height:18px; }
+</style>
 </head>
 <body>
-
-<div class="sub" style="letter-spacing:.14em;font-weight:700;margin-bottom:2px;">CONNOLLY SITE</div>
-<h1 id="appTitle">On-Board Patrol</h1>
-<div id="annBar" class="hidden"></div>
-
-<!-- SETUP: shown once on each phone -->
-<div class="card hidden" id="setupScreen">
-  <strong>Phone setup</strong>
-  <div class="note">Done once on each phone by the supervisor.</div>
-  <label for="teamSelect">Team</label>
-  <select id="teamSelect"><option value="">Loading teams&hellip;</option></select>
-  <label for="phoneNumber">Phone number + secret code</label>
-  <input type="text" id="phoneNumber" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="e.g. X7 087 123 4567" autocomplete="off">
-  <div class="note">Numbers and letters. Only you will see this code, in the dashboard. It is never shown on the phone after setup.</div>
-  <div class="preview" id="codePreview"></div>
-  <div class="note warn hidden" id="teamsError">Could not load the team list. Check the internet connection and try again.</div>
-  <button id="retryTeamsBtn" class="ghost hidden">Try again</button>
-  <button id="saveSetupBtn">Save phone setup</button>
-</div>
-
-<!-- TEAM: choose which team is using this phone (reached by holding the title for 3 seconds) -->
-<div class="card hidden" id="teamScreen">
-  <strong>Which team is using this phone?</strong>
-  <div class="note">If this phone is registered to another team, scans will be flagged for the supervisor.</div>
-  <label for="teamPick">Team</label>
-  <select id="teamPick"><option value="">Loading teams&hellip;</option></select>
-  <button id="teamPickBtn">Continue</button>
-  <div style="text-align:center;margin-top:18px;"><a href="#" id="resetLink" style="color:var(--sub);font-size:12px;">Supervisor: change registered phone</a></div>
-</div>
-
-<!-- LOGIN: team PIN -->
-<div class="card hidden" id="loginScreen">
-  <div class="teamname" id="teamLabel"></div>
-  <strong>Team sign in</strong>
-  <label for="pin">Team PIN</label>
-  <input type="password" id="pin" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="PIN">
-  <button id="loginBtn">Sign in</button>
-</div>
-
-<!-- PLAN: what this team has to do today -->
-<div class="hidden" id="planScreen" style="width:100%;max-width:420px;">
-  <div class="card">
-    <div class="topline">
-      <div><div class="t">Patrol plan</div><div class="d" id="planTeam" style="font-size:13px;color:var(--sub);"></div></div>
-      <button class="small ghost" id="planBackBtn">Back</button>
+<header>
+  <div class="hwrap">
+    <div class="logo"><svg viewBox="0 0 512 512" aria-hidden="true"><circle cx="256" cy="256" r="236" fill="#2563EB"/><path d="M122 312 H210 L258 254 L300 202 H378" fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><circle cx="122" cy="312" r="26" fill="#2563EB" stroke="#fff" stroke-width="20"/><circle cx="258" cy="254" r="26" fill="#2563EB" stroke="#fff" stroke-width="20"/><circle cx="392" cy="202" r="26" fill="#2563EB" stroke="#fff" stroke-width="20"/></svg></div>
+    <div class="titles">
+      <div class="eyebrow">Connolly Site</div>
+      <h1>CSS – Connolly Site System</h1>
     </div>
-    <div class="tabs" id="planTabs"></div>
-    <div id="planBody"></div>
+    <div class="clock"><b id="clk">--:--</b><span id="dte"></span></div>
   </div>
-</div>
+  <!-- the route line of the logo, across the header -->
+  <svg class="route" viewBox="0 0 1000 30" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 22 H230 L262 8 H520 L552 22 H760 L792 8 H1000" fill="none" stroke="#fff" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+  </svg>
+</header>
+<main>
+  <label class="search"><span aria-hidden="true">🔎</span><input id="q" type="search" placeholder="Find an app… (e.g. roster, radio, trains)" autocomplete="off"><kbd>/</kbd></label>
 
-<!-- MAIN: scanning -->
-<div class="hidden" id="mainScreen" style="width:100%;max-width:420px;">
-  <div class="card hidden" id="crewCard"></div>
-  <button class="planbtn" id="planBtn">Today's plan</button>
-  <div class="duo">
-    <button class="planbtn" id="briefBtn">Briefing<span class="newdot hidden" id="briefDot"></span></button>
-    <button class="planbtn" id="trainBtn">Training</button>
+  <div class="top">
+    <div class="panel">
+      <h3>🚆 Last night's late trains · Connolly</h3>
+      <div id="lateNight"><div class="ln-note">Loading…</div></div>
+    </div>
   </div>
-  <button class="planbtn" id="emgBtn" style="border-color:#E5342A;margin-top:10px;">Emergency Numbers</button>
-  <button class="planbtn" id="trainsBtn" style="margin-top:10px;">🚆 Trains · Connolly board</button>
-  <div class="card">
-    <div class="topline">
-      <div>
-        <div class="t" id="teamLabelMain"></div>
+
+  <section class="sec" style="--acc:#2563EB" data-sec="onboard">
+    <h2><span class="dot"></span>Onboard Patrol</h2>
+    <div class="grid">
+      <a class="app" target="_blank" rel="noopener" href="https://connollysite.github.io/onboardpatrol/dashboard.html"><i>🧭</i><b>Dashboard</b><span>Supervisor view, messages, plans</span></a>
+      <a class="app" target="_blank" rel="noopener" href="https://connollysite.github.io/onboardpatrol/dashboard.html?view=map"><i>🗺️</i><b>Live Map</b><span>Where the teams are and scans</span></a>
+      <a class="app" target="_blank" rel="noopener" href="https://connollysite.github.io/onboardpatrol/"><i>📱</i><b>Team phone app</b><span>The app the teams open on their phones</span></a>
+      <a class="app" target="_blank" rel="noopener" href="https://connollysite.github.io/onboardpatrol/display.html"><i>🖥️</i><b>On Duty screen</b><span>Wall monitor: teams and crew on duty</span></a>
+      <a class="app" target="_blank" rel="noopener" href="https://connollysite.github.io/onboardpatrol/radio.html"><i>📻</i><b>Radio Finder</b><span>Type the last 3 numbers: team, post, officer</span></a>
+      <a class="app" target="_blank" rel="noopener" href="https://reslinkcluster.com/bidvestnoonan/sec.php"><i>📝</i><b>Incident Reports</b><span>Reslink: write and send incident reports</span></a>
+    </div>
+  </section>
+  <section class="sec" style="--acc:#D97706" data-sec="station">
+    <h2><span class="dot"></span>Connolly Station Duties</h2>
+    <div class="grid">
+      <a class="app" target="_blank" rel="noopener" href="https://connollysite.github.io/taggedcheckpoints/dashboard.html"><i>📊</i><b>Scans dashboard</b><span>See the Connolly scans, tags and operatives</span></a>
+      <a class="app" target="_blank" rel="noopener" href="https://connollysite.github.io/taggedcheckpoints/dashboard.html?view=map"><i>📍</i><b>Scans map</b><span>Connolly scans on the map</span></a>
+      <a class="app" target="_blank" rel="noopener" href="https://connollysite.github.io/taggedcheckpoints/"><i>📲</i><b>Scanning app</b><span>The app used on the phones to scan</span></a>
+    </div>
+  </section>
+  <section class="sec" style="--acc:#0891B2" data-sec="tools">
+    <h2><span class="dot"></span>Tools</h2>
+    <div class="grid">
+      <a class="app" target="_blank" rel="noopener" href="https://connollysite.github.io/hub/calendar.html"><i>📆</i><b>Period Calendar</b><span>2-week periods, Friday to Thursday</span></a>
+      <a class="app" target="_blank" rel="noopener" href="https://connollysite.github.io/onboardpatrol/trains.html"><i>🚆</i><b>Trains</b><span>Connolly departures, arrivals and delays</span></a>
+      <a class="app" target="_blank" rel="noopener" href="https://connollysite.github.io/onboardpatrol/plans.html"><i>🧾</i><b>Patrol plan PDF</b><span>Print the patrol plans of a team</span></a>
+    </div>
+  </section>
+  <section class="sec" style="--acc:#0E9F6E" data-sec="rosters">
+    <h2><span class="dot"></span>Rosters</h2>
+    <div class="grid">
+      <a class="app" target="_blank" rel="noopener" href="https://connollysite.github.io/rosters/"><i>🗓️</i><b>Weekly Roster</b><span>Weeks, shifts and hours</span></a>
+      <a class="app" target="_blank" rel="noopener" href="https://connollysite.github.io/rosters/duty.html"><i>👥</i><b>Today's Teams</b><span>Daily crew, PDF, send to On-Board</span></a>
+      <a class="app" target="_blank" rel="noopener" href="https://connollysite.github.io/rosters/holidays.html"><i>🌴</i><b>Holiday Manager</b><span>Holidays by person, shift cover</span></a>
+      <a class="app" target="_blank" rel="noopener" href="https://connollysite.github.io/rosters/availability.html"><i>🎓</i><b>Availability form</b><span>Link to send staff: they fill in when they can work</span></a>
+    </div>
+  </section>
+  <section class="sec" style="--acc:#64748B" data-sec="quick">
+    <details class="ql" id="ql">
+      <summary><h2><span class="dot"></span>Quick links <span class="ql-sub">· TG sites</span><span class="ql-car">▸</span></h2></summary>
+      <div class="panel">
+        <div class="hint">Press <b>TG login</b> first. All TG links open in that same TG tab.</div>
+  <div class="chips">
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=307488">AV</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=307218">BE</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=306981">BR</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=303592">C AS</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView/Index/306948">CD</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=306958">CN</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView/Index/303483">CY</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView/Index/306985">DN</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=307489">DR</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=306984">DS</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=303630">Events</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=303534">HS</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=303662">KI</a>
+    <a class="chip" id="ltLink" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView/Index/306949" title="Late Trains – opens on today">LT</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView/Index/310149">ML/BL</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=303532">NA/NB</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView/Index/306982">NC</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=303551">NO</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=310143">NW/NE</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView/Index/303624">PE</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=306987">PL</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=303613">RO</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView/Index/303654">SA/SC</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView/Index/306973">SB</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=303522">SD</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=303612">SD (AS)</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=303524">SL</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView/Index/306954">SN</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=303523">Sup</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=303706">TA</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/Login?ReturnUrl=%2ftgnet%2f">TG login</a>
+    <a class="chip" target="tg" referrerpolicy="no-referrer" href="https://timesheets.bidvestnoonan.com/TGNet/SiteView?id=303533">VT</a>
+  </div>
       </div>
-      <button class="small ghost" id="signOutBtn">Sign out</button>
+    </details>
+  </section>
+  <section class="sec" style="--acc:#7C3AED" data-sec="people">
+    <h2><span class="dot"></span>People</h2>
+    <div class="grid">
+      <a class="app" target="_blank" rel="noopener" href="https://connollysite.github.io/profiles/"><i>🪪</i><b>Profiles</b><span>Employees, notes, warnings, probation</span></a>
+      <a class="app" target="_blank" rel="noopener" href="https://connollysite.github.io/profiles/?tab=forms&v=32"><i>📄</i><b>Forms</b><span>Pick a person: their documents and new forms</span></a>
+      <a class="app" target="_blank" rel="noopener" href="https://connollysite.github.io/profiles/checkpoints.html?v=2"><i>🗒️</i><b>Staff Logs</b><span>Spot checks, conduct notes, dictation</span></a>
     </div>
-    <div class="status"><span class="dot" id="gpsDot"></span><span id="gpsText">GPS: checking&hellip;</span></div>
-    <div class="note warn hidden" id="nfcBanner"></div>
-
-    <div class="scanzone" id="scanZone">
-      <div class="big" id="scanTitle">Tap to arm the scanner</div>
-      <div class="small" id="scanSub">Then hold your phone against the station tag</div>
-      <button id="scanBtn">Start Scan</button>
-    </div>
-    <div style="text-align:center;"><button class="linkbtn" id="manualToggle">Enter tag code manually</button></div>
-    <div class="manual" id="manualBox">
-      <input id="manualCode" placeholder="Tag code" autocomplete="off">
-      <button id="manualLogBtn">Log scan</button>
-    </div>
-  </div>
-
-  <div class="card hidden" id="msgCard">
-    <div class="listhead"><h2>Supervisor messages</h2></div>
-    <div id="msgList"></div>
-  </div>
-
-  <div class="card">
-    <div class="listhead">
-      <h2>Recent scans</h2>
-      <button class="small" id="syncBtn">Sync now</button>
-    </div>
-    <div class="status" id="syncStatus" style="margin:0 0 6px;"></div>
-    <div id="recentList"></div>
-  </div>
-</div>
-
-<!-- NOTICE: supervisor message, full screen, every person of the crew confirms by name -->
-<div id="noticeOverlay" class="hidden">
-  <div class="nbox">
-    <div class="nhead">Message from the supervisor</div>
-    <div class="ntext" id="noticeText"></div>
-    <div class="nask">Each person must confirm below:</div>
-    <div id="noticeWho"></div>
-    <div class="nfoot" id="noticeFoot"></div>
-  </div>
-</div>
-<!-- BRIEFING / TRAINING pop-up -->
-<div id="contentOverlay" class="hidden">
-  <div class="cbox">
-    <div class="chead"><button class="ghost hidden" id="contentBack">&larr; List</button><h2 id="contentTitle"></h2><button id="contentClose">Close</button></div>
-    <div id="contentBody"></div>
-  </div>
-</div>
-<div id="toast"></div>
-
+  </section>
+  <div class="none hidden" id="none">No app matches your search.</div>
+</main>
+<footer><span style="display:inline-flex;width:18px;height:18px"><svg viewBox="0 0 512 512" aria-hidden="true"><circle cx="256" cy="256" r="236" fill="#2563EB"/><path d="M122 312 H210 L258 254 L300 202 H378" fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><circle cx="122" cy="312" r="26" fill="#2563EB" stroke="#fff" stroke-width="20"/><circle cx="258" cy="254" r="26" fill="#2563EB" stroke="#fff" stroke-width="20"/><circle cx="392" cy="202" r="26" fill="#2563EB" stroke="#fff" stroke-width="20"/></svg></span> Sign in inside each app with your own PIN. No PINs are stored on this page.</footer>
 <script>
-/* ================= Config ================= */
-const DEFAULT_ENDPOINT = 'https://script.google.com/macros/s/AKfycbzyF9G_x34LnFZwufDixy3yff7WdMxnVlfeohSYnmlN8Dg025mdryAWMy1K-z0UA6dPTw/exec';
-const endpoint = DEFAULT_ENDPOINT;
-
-const LS_DEVICE_CODE = 'onboardpatrol_device_code';
-const LS_TEAM = 'onboardpatrol_team';
-const LS_PHONE = 'onboardpatrol_phone';
-const LS_SIGNED_IN = 'onboardpatrol_signed_in';
-const LS_LOG = 'onboardpatrol_log';
-const LS_TAGS = 'onboardpatrol_tags';
-const LS_TEAMS = 'onboardpatrol_teams';
-const LS_PLAN = 'onboardpatrol_plan';
-const LS_PLANHOL = 'onboardpatrol_planhol';
-const LS_NOTICES = 'onboardpatrol_notices';
-const LS_ACKS = 'onboardpatrol_acks';
-const LS_ACKQ = 'onboardpatrol_ackq';
-
-const $ = id => document.getElementById(id);
-function loadJSON(k, fb){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; }catch(e){ return fb; } }
-function saveJSON(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
-function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-
-let teams = loadJSON(LS_TEAMS, []);   // [{code,name,pinLen}]
-let tags = loadJSON(LS_TAGS, []);     // [{tagId,station,platform,lat,lon,radius}]
-let log = loadJSON(LS_LOG, []);       // scan records, newest last
-
-/* ================= Toast ================= */
-let toastTimer = null;
-function toast(msg, ms){
-  const t = $('toast');
-  t.textContent = msg; t.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), ms || 2600);
-}
-
-/* ================= Screens ================= */
-function showScreen(name){
-  window.scrollTo(0, 0);
-  ['setupScreen','teamScreen','loginScreen','mainScreen','planScreen'].forEach(id => $(id).classList.add('hidden'));
-  $(name).classList.remove('hidden');
-}
-
-/* ================= Server feeds ================= */
-async function fetchJSON(params){
-  const url = endpoint + '?' + params + '&t=' + Date.now();
-  const res = await fetch(url);
-  return await res.json();
-}
-
-async function syncTeams(){
-  try{
-    const arr = await fetchJSON('format=teams');
-    if(!Array.isArray(arr)) return false;
-    teams = arr.map(t => ({ code:String(t.code), name:String(t.name), pinLen:Number(t.pinLen) || 6 }));
-    saveJSON(LS_TEAMS, teams);
-    return true;
-  }catch(e){ return false; }
-}
-
-async function syncTags(){
-  try{
-    const arr = await fetchJSON('format=tags');
-    if(!Array.isArray(arr)) return false;
-    tags = arr;
-    saveJSON(LS_TAGS, tags);
-    return true;
-  }catch(e){ return false; }
-}
-
-function teamName(code){
-  const t = teams.find(x => x.code.toLowerCase() === String(code).toLowerCase());
-  return t ? t.name : code;
-}
-
-/* ================= Setup (once per phone) ================= */
-// Letters and digits are allowed so the supervisor can add a secret code to the phone number.
-function cleanCode(s){ return String(s || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(); }
-
-function renderTeamOptions(){
-  const sel = $('teamSelect');
-  if(teams.length === 0){
-    sel.innerHTML = '<option value="">No teams found</option>';
-    return;
-  }
-  sel.innerHTML = '<option value="">Select the team&hellip;</option>' +
-    teams.map(t => '<option value="'+esc(t.code)+'">'+esc(t.name)+' ('+esc(t.code)+')</option>').join('');
-}
-
-function updateCodePreview(){
-  const team = $('teamSelect').value;
-  const phone = cleanCode($('phoneNumber').value);
-  $('codePreview').textContent = (team && phone) ? 'Device code: ' + team + phone : '';
-}
-
-async function loadTeamsForSetup(){
-  $('teamSelect').innerHTML = '<option value="">Loading teams&hellip;</option>';
-  $('teamsError').classList.add('hidden');
-  $('retryTeamsBtn').classList.add('hidden');
-  const ok = await syncTeams();
-  if(!ok && teams.length === 0){
-    $('teamsError').classList.remove('hidden');
-    $('retryTeamsBtn').classList.remove('hidden');
-    $('teamSelect').innerHTML = '<option value="">Teams unavailable</option>';
-    return;
-  }
-  renderTeamOptions();
-}
-
-function saveSetup(){
-  const team = $('teamSelect').value;
-  const phone = cleanCode($('phoneNumber').value);
-  if(!team){ toast('Select the team'); return; }
-  if(phone.length < 7){ toast('Enter the phone number + secret code (at least 7 characters)'); return; }
-  localStorage.setItem(LS_DEVICE_CODE, team + phone);
-  localStorage.setItem(LS_TEAM, team);
-  localStorage.setItem(LS_PHONE, phone);
-  $('phoneNumber').value = ''; $('codePreview').textContent = '';
-  localStorage.removeItem(LS_SIGNED_IN);
-  goToLogin();
-}
-
-/* ================= Login ================= */
-function deviceCode(){ return localStorage.getItem(LS_DEVICE_CODE) || ''; }
-function teamCode(){ return localStorage.getItem(LS_TEAM) || ''; }
-
-function goToLogin(){
-  $('teamLabel').textContent = teamName(teamCode());
-  $('pin').value = '';
-  showScreen('loginScreen');
-}
-
-async function login(){
-  const pin = $('pin').value.trim();
-  if(!pin){ toast('Enter the team PIN'); return; }
-  if(!navigator.onLine){ toast('Internet needed to sign in'); return; }
-  $('loginBtn').disabled = true;
-  try{
-    const r = await fetchJSON('format=teamcheck&code=' + encodeURIComponent(teamCode()) + '&pin=' + encodeURIComponent(pin));
-    if(r && r.ok){
-      if(r.name){ const t = teams.find(x => x.code === teamCode()); if(t){ t.name = r.name; saveJSON(LS_TEAMS, teams); } }
-      localStorage.setItem(LS_SIGNED_IN, '1');
-      $('pin').value = '';
-      enterMain();
-    } else if(r && r.locked){
-      toast('Too many wrong attempts. Wait 10 minutes.');
-    } else {
-      toast('Incorrect PIN');
-      $('pin').value = '';
-    }
-  }catch(e){
-    toast('Could not reach the server. Try again.');
-  }
-  $('loginBtn').disabled = false;
-}
-
-function renderTeamPick(){
-  const sel = $('teamPick');
-  sel.innerHTML = teams.length === 0 ? '<option value="">No teams found</option>' :
-    '<option value="">Select the team&hellip;</option>' + teams.map(t => '<option value="'+esc(t.code)+'">'+esc(t.name)+' ('+esc(t.code)+')</option>').join('');
-}
-async function goToTeamPick(){
-  showScreen('teamScreen');
-  $('teamPick').innerHTML = '<option value="">Loading teams&hellip;</option>';
-  await syncTeams();
-  renderTeamPick();
-}
-function pickTeam(){
-  const t = $('teamPick').value;
-  if(!t){ toast('Select the team'); return; }
-  localStorage.setItem(LS_TEAM, t);
-  localStorage.removeItem(LS_SIGNED_IN);
-  goToLogin();
-}
-// Hold the title for 3 seconds: full team log-off. The phone keeps its registered code.
-function fullLogoff(){
-  if(!deviceCode()) return;
-  stopScan();
-  localStorage.removeItem(LS_SIGNED_IN);
-  closeContent();
-  renderNotice();
-  localStorage.removeItem(LS_TEAM);
-  goToTeamPick();
-}
-(function(){
-  // Hold the title 3 s. Works with touch, pen and mouse; a finger drifting more than 20 px cancels it.
-  let timer = null, sx = 0, sy = 0;
-  const el = $('appTitle');
-  const start = (x, y) => { clearTimeout(timer); sx = x; sy = y; timer = setTimeout(() => { timer = null; fullLogoff(); }, 3000); };
-  const stop = () => { clearTimeout(timer); timer = null; };
-  const move = (x, y) => { if(timer && (Math.abs(x - sx) > 20 || Math.abs(y - sy) > 20)) stop(); };
-  el.addEventListener('touchstart', e => { const t = e.touches[0]; start(t ? t.clientX : 0, t ? t.clientY : 0); }, { passive: true });
-  el.addEventListener('touchmove', e => { const t = e.touches[0]; if(t) move(t.clientX, t.clientY); }, { passive: true });
-  ['touchend','touchcancel'].forEach(ev => el.addEventListener(ev, stop));
-  el.addEventListener('pointerdown', e => { if(e.pointerType !== 'touch') start(e.clientX || 0, e.clientY || 0); });
-  el.addEventListener('pointermove', e => { if(e.pointerType !== 'touch') move(e.clientX || 0, e.clientY || 0); });
-  ['pointerup','pointerleave'].forEach(ev => el.addEventListener(ev, e => { if(e.pointerType !== 'touch') stop(); }));
-  el.addEventListener('contextmenu', e => e.preventDefault());
-  el.style.userSelect = 'none'; el.style.webkitUserSelect = 'none'; el.style.webkitTouchCallout = 'none';
-  el.style.padding = '10px 24px'; el.style.touchAction = 'manipulation';
+// clock and date in the header
+(function () {
+  function t() { var d = new Date(); document.getElementById('clk').textContent = d.toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit' });
+    document.getElementById('dte').textContent = d.toLocaleDateString('en-IE', { weekday: 'long', day: 'numeric', month: 'long' }); }
+  t(); setInterval(t, 15000);
 })();
-$('teamPickBtn').addEventListener('click', pickTeam);
-
-// The supervisor can remove this phone's registration from the dashboard.
-let revokeBusy = false;
-async function checkRevoked(){
-  const code = deviceCode();
-  if(!code || revokeBusy || !navigator.onLine) return;
-  revokeBusy = true;
-  try{
-    const r = await fetchJSON('format=devicecheck&device=' + encodeURIComponent(code));
-    if(r && r.revoked === true){
-      stopScan();
-      [LS_DEVICE_CODE, LS_TEAM, LS_PHONE, LS_SIGNED_IN].forEach(k => localStorage.removeItem(k));
-      try{ await fetchJSON('format=deviceack&device=' + encodeURIComponent(code)); }catch(e){}
-      showScreen('setupScreen');
-      renderTeamOptions();
-      loadTeamsForSetup();
-      toast('This phone was removed by the supervisor. Set it up again.', 5000);
-    }
-  }catch(e){}
-  revokeBusy = false;
-}
-
-async function resetPhone(ev){
-  ev.preventDefault();
-  if(!navigator.onLine){ toast('Internet needed to reset this phone'); return; }
-  const pin = prompt('Supervisor PIN to reset this phone');
-  if(!pin) return;
-  try{
-    const r = await fetchJSON('format=supcheck&pin=' + encodeURIComponent(pin.trim()));
-    if(r && r.ok){
-      [LS_DEVICE_CODE, LS_TEAM, LS_PHONE, LS_SIGNED_IN].forEach(k => localStorage.removeItem(k));
-      $('pin').value = '';
-      showScreen('setupScreen');
-      renderTeamOptions();
-      loadTeamsForSetup();
-      toast('Phone reset. Set it up again.');
-    } else { toast('Incorrect supervisor PIN'); }
-  }catch(e){ toast('Could not reach the server. Try again.'); }
-}
-$('resetLink').addEventListener('click', resetPhone);
-
-function signOut(){
-  stopScan();
-  stopGpsWatch();
-  localStorage.removeItem(LS_SIGNED_IN);
-  closeContent();
-  renderNotice();
-  goToLogin();
-  toast('Signed out');
-}
-
-/* ================= Main screen ================= */
-function enterMain(){
-  $('teamLabelMain').textContent = teamName(teamCode());
-  loadPlanCache();
-  syncPlan();
-  renderCrew();
-  syncCrew();
-  loadNoticeCache();
-  renderNotice();
-  pollNotices();
-  closeContent();
-  updateBriefDot();
-  syncContent();
-  showScreen('mainScreen');
-  initNfcState();
-  primeGps();
-  renderLog();
-  syncTags();
-  syncQueue(true);
-}
-
-/* ---- GPS (read at each scan; no continuous tracking) ---- */
-function setGpsStatus(on, text){
-  $('gpsDot').className = 'dot ' + (on ? 'on' : 'off');
-  $('gpsText').textContent = text;
-}
-/* ---- GPS ----
-   While the app is open the phone keeps reading its position (watchPosition), so a scan gets a fresh fix at once
-   instead of waiting for the GPS to wake up. If there is no fix, the app records WHY (permission / location off / no signal). */
-let lastGps = null;        // { lat, lon, acc, at }
-let gpsErr = '';           // 'denied' | 'unavailable' | 'timeout' | 'unsupported' | ''
-let gpsWatchId = null;
-const GPS_WHY = {
-  denied: 'Location is blocked for this app — allow it in the browser / app settings',
-  unavailable: 'Location is off or unavailable — switch Location on (high accuracy)',
-  timeout: 'No GPS signal yet — try again in the open',
-  unsupported: 'This phone/browser cannot give a location'
-};
-function errCode(e){ return !e ? 'timeout' : (e.code === 1 ? 'denied' : (e.code === 2 ? 'unavailable' : 'timeout')); }
-function keepFix(pos){
-  lastGps = { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: Math.round(pos.coords.accuracy), at: Date.now() };
-  gpsErr = '';
-}
-function startGpsWatch(){
-  if(!('geolocation' in navigator)){ gpsErr = 'unsupported'; return; }
-  if(gpsWatchId !== null) return;
-  try{
-    gpsWatchId = navigator.geolocation.watchPosition(
-      pos => { keepFix(pos); setGpsStatus(true, 'GPS ready (±' + lastGps.acc + ' m)'); },
-      e => { gpsErr = errCode(e); if(!lastGps || Date.now() - lastGps.at > 120000) setGpsStatus(false, GPS_WHY[gpsErr]); },
-      { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
-  }catch(e){ gpsWatchId = null; }
-}
-function stopGpsWatch(){ try{ if(gpsWatchId !== null) navigator.geolocation.clearWatch(gpsWatchId); }catch(e){} gpsWatchId = null; }
-function readPos(opts){
-  return new Promise(resolve => {
-    if(!('geolocation' in navigator)){ gpsErr = 'unsupported'; resolve(null); return; }
-    navigator.geolocation.getCurrentPosition(pos => { keepFix(pos); resolve({ lat: lastGps.lat, lon: lastGps.lon, acc: lastGps.acc }); },
-      e => { gpsErr = errCode(e); resolve(null); }, opts);
-  });
-}
-async function getPosition(){
-  // fresh fix from the running watch: use it straight away
-  if(lastGps && Date.now() - lastGps.at < 30000) return { lat: lastGps.lat, lon: lastGps.lon, acc: lastGps.acc };
-  let p = await readPos({ enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 });
-  if(!p && gpsErr !== 'denied') p = await readPos({ enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 });
-  if(p) return p;
-  if(lastGps && Date.now() - lastGps.at < 5 * 60 * 1000) return { lat: lastGps.lat, lon: lastGps.lon, acc: lastGps.acc, old: Math.round((Date.now() - lastGps.at) / 1000) };
-  return null;
-}
-document.addEventListener('visibilitychange', () => { if(document.hidden) stopGpsWatch(); else if(localStorage.getItem(LS_SIGNED_IN) === '1') startGpsWatch(); });
-async function primeGps(){
-  setGpsStatus(false, 'GPS: checking…');
-  startGpsWatch();
-  const p = await getPosition();
-  if(p) setGpsStatus(true, 'GPS ready (±' + p.acc + ' m)');
-  else setGpsStatus(false, GPS_WHY[gpsErr] || GPS_WHY.timeout);
-}
-
-/* ---- Tag lookup + local feedback (the server makes the official check) ---- */
-function findTag(tagId){
-  return tags.find(t => String(t.tagId).toLowerCase() === String(tagId).toLowerCase()) || null;
-}
-function distanceM(lat1, lon1, lat2, lon2){
-  const R = 6371000, r = Math.PI / 180;
-  const dLat = (lat2 - lat1) * r, dLon = (lon2 - lon1) * r;
-  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*r) * Math.cos(lat2*r) * Math.sin(dLon/2)**2;
-  return 2 * R * Math.asin(Math.sqrt(a));
-}
-function geofenceOf(tag, gps){
-  if(!tag) return 'unregistered';
-  if(!gps) return 'no_gps';
-  if(tag.lat === null || tag.lon === null || tag.lat === undefined) return 'no_location';
-  return distanceM(gps.lat, gps.lon, Number(tag.lat), Number(tag.lon)) <= (Number(tag.radius) || 25) ? 'match' : 'mismatch';
-}
-function stationText(tag){
-  if(!tag) return '';
-  return tag.station + (tag.platform ? ' — ' + tag.platform : '');
-}
-
-/* ---- NFC ---- */
-const nfcSupported = ('NDEFReader' in window);
-const isSecure = window.isSecureContext;
-let ndefReader = null, scanning = false, lastTag = { id:'', at:0 };
-
-function initNfcState(){
-  if(nfcSupported && isSecure){
-    $('nfcBanner').classList.add('hidden');
-  } else {
-    $('nfcBanner').classList.remove('hidden');
-    $('nfcBanner').textContent = !isSecure
-      ? 'Tag scanning needs the secure (https) link. Use manual code entry for now.'
-      : 'This browser cannot scan NFC tags (use Chrome on Android). Use manual code entry instead.';
-    $('scanTitle').textContent = 'NFC scanning unavailable here';
-    $('scanSub').textContent = 'Use manual entry below';
+// Quick links: remembers if it was left open
+(function () { var d = document.getElementById('ql'); try { if (localStorage.getItem('hub_ql') === '1') d.open = true; } catch (e) {} d.addEventListener('toggle', function () { try { localStorage.setItem('hub_ql', d.open ? '1' : '0'); } catch (e) {} }); })();
+// search: shows only the apps that match; "/" jumps to the search box
+(function () {
+  var q = document.getElementById('q'), none = document.getElementById('none');
+  function f() {
+    var t = q.value.trim().toLowerCase(), any = false;
+    document.querySelectorAll('.sec:not([data-sec=quick])').forEach(function (sec) {
+      var shown = 0;
+      sec.querySelectorAll('a.app').forEach(function (a) { var ok = !t || a.textContent.toLowerCase().indexOf(t) >= 0; a.classList.toggle('hidden', !ok); if (ok) shown++; });
+      sec.classList.toggle('hidden', !shown); if (shown) any = true;
+    });
+    none.classList.toggle('hidden', any);
+    document.querySelector('[data-sec=quick]').classList.toggle('hidden', !!t);
   }
-}
-
-async function toggleScan(){
-  if(scanning){ stopScan(); return; }
-  if(!nfcSupported || !isSecure){ toast('NFC not available — use manual entry'); return; }
-  try{
-    ndefReader = new NDEFReader();
-    await ndefReader.scan();
-    scanning = true;
-    $('scanZone').classList.add('listening');
-    $('scanTitle').textContent = 'Listening…';
-    $('scanSub').textContent = 'Hold your phone against the station tag';
-    $('scanBtn').textContent = 'Cancel';
-    $('scanBtn').classList.add('stop');
-    ndefReader.onreading = ev => handleScan(ev.serialNumber || ('tag-' + Date.now().toString(16)), 'NFC tag');
-    ndefReader.onreadingerror = () => toast('Could not read that tag — try again');
-  }catch(err){
-    toast('NFC permission denied or unavailable');
-    stopScan();
-  }
-}
-function stopScan(){
-  scanning = false;
-  $('scanZone').classList.remove('listening', 'ok', 'warn');
-  $('scanTitle').textContent = 'Tap to arm the scanner';
-  $('scanSub').textContent = 'Then hold your phone against the station tag';
-  $('scanBtn').textContent = 'Start Scan';
-  $('scanBtn').classList.remove('stop');
-}
-
-async function handleScan(tagId, source){
-  tagId = String(tagId).trim();
-  if(!tagId) return;
-  // The same tag can be read several times in a row while the phone rests on it: keep one.
-  const now = Date.now();
-  if(lastTag.id.toLowerCase() === tagId.toLowerCase() && now - lastTag.at < 3000) return;
-  lastTag = { id: tagId, at: now };
-
-  $('scanZone').classList.remove('listening');
-  $('scanTitle').textContent = 'Reading position…';
-  const gps = await getPosition();
-  const why = gps ? '' : (gpsErr || 'timeout');
-  setGpsStatus(!!gps, gps ? 'GPS ready (±' + gps.acc + ' m)' : GPS_WHY[why]);
-  const tag = findTag(tagId);
-  const geo = geofenceOf(tag, gps);
-
-  const rec = {
-    id: 'r' + Date.now() + Math.random().toString(16).slice(2, 6),
-    ts: Date.now(),
-    teamCode: teamCode(),
-    deviceCode: deviceCode(),
-    type: 'scan',
-    tagId: tagId,
-    gps: gps,
-    source: gps ? source : source + ' · no GPS: ' + why,
-    status: 'queued'
-  };
-  log.push(rec);
-  pruneLog();
-  saveJSON(LS_LOG, log);
-  renderLog();
-
-  const good = (geo === 'match' || geo === 'no_location');
-  $('scanZone').classList.add(good ? 'ok' : 'warn');
-  if(geo === 'match') { $('scanTitle').textContent = 'Scan logged'; $('scanSub').textContent = stationText(tag) + ' · location confirmed'; }
-  else if(geo === 'no_location') { $('scanTitle').textContent = 'Scan logged'; $('scanSub').textContent = stationText(tag); }
-  else if(geo === 'mismatch') { $('scanTitle').textContent = 'Logged — location mismatch'; $('scanSub').textContent = stationText(tag) + ' · you do not appear to be at this tag'; }
-  else if(geo === 'no_gps') { $('scanTitle').textContent = 'Logged — no GPS position'; $('scanSub').textContent = (stationText(tag) || tagId) + ' · ' + GPS_WHY[why]; }
-  else { $('scanTitle').textContent = 'Logged — tag not registered'; $('scanSub').textContent = tagId + ' · tell your supervisor'; }
-  setTimeout(() => { $('scanZone').classList.remove('ok', 'warn'); stopScan(); }, 2200);
-
-  if(navigator.onLine) syncQueue(true);
-}
-
-/* ================= Records: list, queue, sync ================= */
-function pruneLog(){
-  // Never drop an unsent record; keep only the last 200 already-sent ones.
-  const unsent = log.filter(r => r.status !== 'sent');
-  const sent = log.filter(r => r.status === 'sent').slice(-200);
-  log = log.filter(r => unsent.includes(r) || sent.includes(r));
-}
-
-function renderLog(){
-  const list = $('recentList');
-  const recent = log.slice(-20).reverse();
-  if(recent.length === 0){
-    list.innerHTML = '<div class="empty">No scans yet on this phone.</div>';
-  } else {
-    list.innerHTML = recent.map(r => {
-      const tag = findTag(r.tagId);
-      const geo = geofenceOf(tag, r.gps);
-      const geoChip = geo === 'match' ? '<span class="chip ok">Location OK</span>'
-        : geo === 'mismatch' ? '<span class="chip warn">Mismatch</span>'
-        : geo === 'no_gps' ? '<span class="chip bad">No GPS</span>'
-        : geo === 'unregistered' ? '<span class="chip warn">Unregistered tag</span>' : '';
-      const sync = r.status === 'sent' ? '<span class="chip ok">Sent</span>'
-        : r.status === 'failed' ? '<span class="chip bad">Failed — will retry</span>'
-        : '<span class="chip warn">Pending</span>';
-      return '<div class="rec"><div class="r1"><span>' + esc(stationText(tag) || 'Tag ' + r.tagId) + '</span>' +
-        '<span class="tm">' + esc(new Date(r.ts).toLocaleTimeString('en-GB')) + '</span></div>' +
-        '<div class="r2">' + esc(r.tagId) + ' · ' + esc(r.source) + '</div>' +
-        '<div class="r2">' + (r.gps ? 'GPS ' + Number(r.gps.lat).toFixed(5) + ', ' + Number(r.gps.lon).toFixed(5) + (r.gps.acc ? ' (±' + esc(r.gps.acc) + ' m)' : '') : 'No GPS position') + '</div>' + sync + geoChip + '</div>';
-    }).join('');
-  }
-  const pending = log.filter(r => r.status !== 'sent').length;
-  $('syncStatus').textContent = pending === 0 ? 'Everything is synced.' : pending + ' pending — will retry automatically when online.';
-}
-
-let syncing = false;
-async function syncQueue(quiet){
-  if(syncing) return;
-  const pending = log.filter(r => r.status !== 'sent');
-  if(pending.length === 0){ if(!quiet) toast('Everything is synced'); return; }
-  if(!navigator.onLine){ if(!quiet) toast('No internet — scans are saved on this phone'); return; }
-  syncing = true;
-  $('syncBtn').disabled = true;
-  for(const rec of pending){
-    const payload = { id:rec.id, ts:rec.ts, teamCode:rec.teamCode, deviceCode:rec.deviceCode, type:rec.type, tagId:rec.tagId, gps:rec.gps, source:rec.source };
-    try{
-      await fetch(endpoint, { method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(payload) });
-      rec.status = 'sent';
-    }catch(e){ rec.status = 'failed'; }
-  }
-  saveJSON(LS_LOG, log);
-  $('syncBtn').disabled = false;
-  syncing = false;
-  renderLog();
-  if(!quiet) toast('Sync complete');
-}
-
-/* ================= Wiring ================= */
-$('teamSelect').addEventListener('change', updateCodePreview);
-$('phoneNumber').addEventListener('input', updateCodePreview);
-$('saveSetupBtn').addEventListener('click', saveSetup);
-$('retryTeamsBtn').addEventListener('click', loadTeamsForSetup);
-$('loginBtn').addEventListener('click', login);
-$('pin').addEventListener('keydown', e => { if(e.key === 'Enter') login(); });
-$('signOutBtn').addEventListener('click', signOut);
-$('scanBtn').addEventListener('click', toggleScan);
-$('syncBtn').addEventListener('click', async () => { await syncTags(); renderLog(); syncQueue(false); });
-$('manualToggle').addEventListener('click', () => $('manualBox').classList.toggle('show'));
-$('manualLogBtn').addEventListener('click', () => {
-  const code = $('manualCode').value.trim();
-  if(!code){ toast('Enter a tag code'); return; }
-  $('manualCode').value = '';
-  handleScan(code, 'Manual entry');
-});
-window.addEventListener('online', () => { syncQueue(true); syncTags(); syncPlan(); checkRevoked(); pollNotices(); });
-setInterval(() => { if(navigator.onLine){ syncQueue(true); checkRevoked(); } }, 60 * 1000);
-setInterval(() => { if(navigator.onLine){ syncTags(); syncPlan(); } }, 5 * 60 * 1000);
-
-
-/* ================= Crew on duty today (names come from the Duty Roster) ================= */
-const LS_CREW = 'onboardpatrol_crew';
-function renderCrew(){
-  const box = $('crewCard');
-  const c = loadJSON(LS_CREW, {});
-  const posts = (c.team === teamCode() && c.data && Array.isArray(c.data.posts)) ? c.data.posts : [];
-  const ok = posts.filter(p => p.names && p.names.length);
-  if(!ok.length){ box.classList.add('hidden'); box.innerHTML = ''; return; }
-  box.innerHTML = '<div class="ch">On duty today</div>' + ok.map(p => '<div class="cp">' + (ok.length > 1 ? '<div class="cpn">' + esc(p.post) + '</div>' : '') +
-    p.names.map((n, i) => '<div class="cn">' + esc(n) + (p.notes && p.notes[i] ? ' <span class="cno">' + esc(p.notes[i]) + '</span>' : '') + '</div>').join('') + '</div>').join('');
-  box.classList.remove('hidden');
-}
-async function syncCrew(){
-  const team = teamCode();
-  if(!team || !navigator.onLine){ renderCrew(); return; }
-  try{
-    const r = await fetchJSON('format=crew&team=' + encodeURIComponent(team));
-    if(r && Array.isArray(r.posts)) saveJSON(LS_CREW, { team: team, data: r });
-  }catch(e){}
-  renderCrew();
-}
-setInterval(() => { if(localStorage.getItem(LS_SIGNED_IN) === '1') syncCrew(); }, 2 * 60 * 1000);
-document.addEventListener('visibilitychange', () => { if(!document.hidden && localStorage.getItem(LS_SIGNED_IN) === '1') syncCrew(); });
-window.addEventListener('online', () => { if(localStorage.getItem(LS_SIGNED_IN) === '1') syncCrew(); });
-
-/* ================= Patrol plan ================= */
-let planRows = [];
-let planGroup = '';
-let planHol = [];
-function loadPlanCache(){
-  planHol = loadJSON(LS_PLANHOL, []);
-  if(!Array.isArray(planHol)) planHol = [];
-  const c = loadJSON(LS_PLAN, {});
-  planRows = (c.team === teamCode() && Array.isArray(c.rows)) ? c.rows : [];
-  planGroup = '';
-}
-const DAY_CODES = ['MON','TUE','WED','THU','FRI','SAT','SUN'];
-const DAY_NAMES = { MON:'Mon', TUE:'Tue', WED:'Wed', THU:'Thu', FRI:'Fri', SAT:'Sat', SUN:'Sun', BH:'Bank holidays' };
-
-async function syncPlan(){
-  const team = teamCode();
-  if(!team || !navigator.onLine) return false;
-  try{
-    const arr = await fetchJSON('format=plan&team=' + encodeURIComponent(team));
-    if(!Array.isArray(arr)) return false;
-    planRows = arr;
-    saveJSON(LS_PLAN, { team: team, rows: arr });
-    try{ const h = await fetchJSON('format=planholidays'); if(Array.isArray(h)){ planHol = h; saveJSON(LS_PLANHOL, h); } }catch(e){}
-    if(!$('planScreen').classList.contains('hidden')) renderPlan();
-    return true;
-  }catch(e){ return false; }
-}
-function daysLabel(codes){
-  if(!codes || codes === 'DEFAULT') return 'Every day';
-  const list = codes.split(',');
-  const week = list.filter(c => c !== 'BH');
-  const parts = [];
-  let i = 0;
-  while(i < week.length){
-    let j = i;
-    while(j + 1 < week.length && DAY_CODES.indexOf(week[j + 1]) === DAY_CODES.indexOf(week[j]) + 1) j++;
-    parts.push(j - i >= 2 ? DAY_NAMES[week[i]] + ' - ' + DAY_NAMES[week[j]] : week.slice(i, j + 1).map(c => DAY_NAMES[c]).join(', '));
-    i = j + 1;
-  }
-  if(list.indexOf('BH') >= 0) parts.push('Bank holidays');
-  return parts.join(', ');
-}
-// A shift that runs past midnight still belongs to the day it started: before 02:00 we use yesterday.
-function shiftDayCode(){
-  const d = new Date();
-  if(d.getHours() < 2) d.setDate(d.getDate() - 1);
-  return ['SUN','MON','TUE','WED','THU','FRI','SAT'][d.getDay()];
-}
-// A plan is identified by its id (older backends only send the days, which then act as the id).
-function planKey(r){ return r.plan || r.days; }
-function shiftIso(){
-  const d = new Date();
-  if(d.getHours() < 2) d.setDate(d.getDate() - 1);
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-}
-function dmy(iso){ return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : ''; }
-// One entry per plan: {key, name, kind, days, df, dt}. Finished extraordinary plans are hidden.
-function planGroups(){
-  const order = [], seen = {};
-  const iso = shiftIso();
-  planRows.forEach(r => {
-    const k = planKey(r);
-    if(seen[k]) return;
-    seen[k] = true;
-    if(r.kind === 'extra' && r.dt && r.dt < iso) return;
-    order.push({ key: k, name: r.name || '', kind: r.kind || 'regular', days: r.days || 'DEFAULT', df: r.df || '', dt: r.dt || '' });
-  });
-  // alternating plans keep their order of dates so "Plan 1 / Plan 2" read the same way every time
-  return order.filter(g => g.kind !== 'extra').concat(order.filter(g => g.kind === 'extra'));
-}
-// Alternating plans run every 2nd day counting from their own date (before and after it), whatever the weekday.
-function altRuns(g, iso){
-  if(!g.df) return false;
-  const a = Date.UTC(+g.df.slice(0,4), +g.df.slice(5,7) - 1, +g.df.slice(8,10)), b = Date.UTC(+iso.slice(0,4), +iso.slice(5,7) - 1, +iso.slice(8,10));
-  return Math.abs(Math.round((b - a) / 86400000)) % 2 === 0;
-}
-function isoAdd(iso, n){
-  const d = new Date(Date.UTC(+iso.slice(0,4), +iso.slice(5,7) - 1, +iso.slice(8,10) + n));
-  return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
-}
-function planLabel(g){
-  if(g.kind === 'alt') return g.name || 'Alternating plan';
-  if(g.kind === 'extra') return (g.name || 'Extraordinary') + ' ' + dmy(g.df) + ' - ' + dmy(g.dt);
-  return g.name || daysLabel(g.days);
-}
-// What the team follows today: an active extraordinary plan replaces the normal one;
-// otherwise the plan for today's weekday (a bank holiday plan wins on a bank holiday), then "every day".
-function todaysGroup(groups){
-  const iso = shiftIso(), day = shiftDayCode(), bh = planHol.indexOf(iso) >= 0;
-  const has = (g, c) => g.days.split(',').indexOf(c) >= 0;
-  const everyDay = g => g.days === 'DEFAULT';
-  const ext = groups.find(g => g.kind === 'extra' && g.df <= iso && iso <= g.dt && (everyDay(g) || has(g, day) || (bh && has(g, 'BH'))));
-  if(ext) return ext.key;
-  const alt = groups.find(g => g.kind === 'alt' && altRuns(g, iso));
-  if(alt) return alt.key;
-  const reg = groups.filter(g => g.kind !== 'extra' && g.kind !== 'alt');
-  const hit = (bh && reg.find(g => !everyDay(g) && has(g, 'BH'))) || reg.find(g => !everyDay(g) && has(g, day)) || reg.find(everyDay);
-  return hit ? hit.key : (reg[0] || groups[0] || { key: '' }).key;
-}
-function hhmm(t){ const m = /^(\d{2}):(\d{2})$/.exec(t || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; }
-// Minutes on one continuous timeline, so 00:07 after 23:51 counts as later.
-function timeline(rows){
-  let prev = -1, add = 0;
-  return rows.map(r => {
-    const t = hhmm(r.dep) !== null ? hhmm(r.dep) : hhmm(r.arr);
-    let v = t === null ? prev : t + add;
-    if(t !== null && v < prev - 60){ add += 1440; v = t + add; }
-    if(v > prev) prev = v;
-    return v;
-  });
-}
-function renderPlan(){
-  $('planTeam').textContent = teamName(teamCode());
-  const groups = planGroups();
-  if(!groups.length){
-    $('planTabs').innerHTML = '';
-    $('planBody').innerHTML = '<div class="empty">No plan has been added for your team yet.</div>';
-    return;
-  }
-  const today = todaysGroup(groups);
-  if(!groups.some(g => g.key === planGroup)) planGroup = today;
-  $('planTabs').innerHTML = groups.length > 1 ? groups.map(g =>
-    '<button class="tab' + (g.key === planGroup ? ' on' : '') + '" data-g="' + esc(g.key) + '">' + esc(planLabel(g)) + (g.key === today ? ' (today)' : '') + '</button>').join('') : '';
-  [...$('planTabs').querySelectorAll('[data-g]')].forEach(b => b.onclick = () => { planGroup = b.getAttribute('data-g'); renderPlan(); });
-  // Alternating team: say plainly which plan is today's and which one was yesterday's.
-  const alts = groups.filter(g => g.kind === 'alt');
-  let banner = '';
-  if(alts.length){
-    const iso = shiftIso();
-    const t0 = alts.find(g => altRuns(g, iso)), y0 = alts.find(g => altRuns(g, isoAdd(iso, -1)));
-    banner = '<div class="altbar"><div><span>Today</span><b>' + esc(t0 ? planLabel(t0) : '—') + '</b></div><div><span>Yesterday</span><b>' + esc(y0 ? planLabel(y0) : '—') + '</b></div></div>';
-  }
-  const rows = planRows.filter(r => planKey(r) === planGroup);
-  const times = timeline(rows);
-  let now = null;
-  if(planGroup === today){
-    const d = new Date();
-    let nm = d.getHours() * 60 + d.getMinutes();
-    if(d.getHours() < 2) nm += 1440;
-    let idx = -1;
-    times.forEach((t, i) => { if(t <= nm) idx = i; });
-    now = idx;
-  }
-  $('planBody').innerHTML = banner + '<div class="tl">' + rows.map((r, i) => {
-    const leg = r.to ? esc(r.from) + ' &rarr; ' + esc(r.to) : esc(r.from);
-    const tm = [r.dep, r.arr].filter(Boolean).join(' &rarr; ');
-    const cls = 'stop' + (r.to ? '' : ' note') + (now !== null && i < now ? ' done' : '') + (now === i ? ' now' : '');
-    return '<div class="' + cls + '"><div class="tm">' + tm + (now === i ? '<span class="nowtag">NOW</span>' : '') + '</div>' +
-      '<div class="st">' + (leg || '&nbsp;') + '</div>' + (r.instr ? '<div class="ins">' + esc(r.instr) + '</div>' : '') + '</div>';
-  }).join('') + '</div>';
-  if(now !== null && now >= 0){
-    const el = $('planBody').querySelector('.stop.now');
-    if(el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
-  }
-}
-function openPlan(){
-  showScreen('planScreen');
-  renderPlan();
-  syncPlan();
-}
-$('planBtn').addEventListener('click', openPlan);
-$('planBackBtn').addEventListener('click', () => showScreen('mainScreen'));
-
-
-/* ================= Supervisor messages ================= */
-let noticeData = { messages: [] };
-let noticeShown = '';
-let noticeBusy = false;
-const ackKey = (id) => teamCode() + ':' + id;
-function localAcks(id){ return (loadJSON(LS_ACKS, {})[ackKey(id)]) || []; }
-function normN(s){ return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
-function missingFor(m){
-  const done = (m.done || []).concat(localAcks(m.id)).map(normN);
-  return (m.needed || []).filter(n => done.indexOf(normN(n)) < 0);
-}
-function pendingNotice(){
-  return (noticeData.messages || []).find(m => missingFor(m).length > 0) || null;
-}
-/* Own sound for supervisor messages: a soft two-tone chime, played when a message appears and every minute until confirmed.
-   Phones only allow sound after the screen has been touched once, so the first touch "unlocks" it. */
-let audioCtx = null, chimeTimer = null;
-function unlockAudio(){
-  try{
-    if(!audioCtx){ const AC = window.AudioContext || window.webkitAudioContext; if(AC) audioCtx = new AC(); }
-    if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-  }catch(e){}
-}
-['touchstart','pointerdown','keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { passive: true }));
-function tone(freq, start, dur){
-  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-  o.type = 'sine'; o.frequency.value = freq;
-  g.gain.setValueAtTime(0.0001, start);
-  g.gain.exponentialRampToValueAtTime(0.35, start + 0.02);
-  g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-  o.connect(g); g.connect(audioCtx.destination);
-  o.start(start); o.stop(start + dur + 0.05);
-}
-function noticeChime(){
-  try{
-    unlockAudio();
-    if(!audioCtx) return;
-    const t = audioCtx.currentTime + 0.05;
-    [0, 0.9].forEach(off => { tone(784, t + off, 0.32); tone(1175, t + off + 0.22, 0.5); });
-  }catch(e){}
-  clearInterval(chimeTimer);
-  chimeTimer = setInterval(() => {
-    if($('noticeOverlay').classList.contains('hidden')){ clearInterval(chimeTimer); return; }
-    try{ if(navigator.vibrate) navigator.vibrate([200, 100, 200]); }catch(e){}
-    try{ unlockAudio(); if(audioCtx){ const t = audioCtx.currentTime + 0.05; tone(784, t, 0.32); tone(1175, t + 0.22, 0.5); } }catch(e){}
-  }, 60 * 1000);
-}
-function renderNotice(){
-  const signed = localStorage.getItem(LS_SIGNED_IN) === '1';
-  const m = signed ? pendingNotice() : null;
-  const ov = $('noticeOverlay');
-  renderMsgList();
-  if(!m){ ov.classList.add('hidden'); noticeShown = ''; return; }
-  const miss = missingFor(m).map(normN);
-  ov.classList.remove('hidden');
-  $('noticeText').textContent = m.text;
-  $('noticeWho').innerHTML = (m.needed || []).map((n, i) => miss.indexOf(normN(n)) >= 0
-    ? '<button data-who="' + i + '">' + esc(n) + ' &mdash; I have read this</button>'
-    : '<div class="confirmed">&#10003; ' + esc(n) + ' confirmed</div>').join('');
-  [...$('noticeWho').querySelectorAll('[data-who]')].forEach(b => b.onclick = () => confirmNotice(m, m.needed[Number(b.getAttribute('data-who'))]));
-  const left = (noticeData.messages || []).filter(x => missingFor(x).length > 0).length;
-  $('noticeFoot').textContent = left > 1 ? (left - 1) + ' more message(s) after this one' : '';
-  if(noticeShown !== m.id){
-    noticeShown = m.id;
-    try{ if(navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]); }catch(e){}
-    noticeChime();
-    ov.scrollTop = 0;
-  }
-}
-// Messages already confirmed stay in the list under the scanner (newest first), like the scans
-function renderMsgList(){
-  const card = $('msgCard'); if(!card) return;
-  const read = (noticeData.messages || []).filter(m => missingFor(m).length === 0).slice().reverse();
-  if(!read.length){ card.classList.add('hidden'); return; }
-  card.classList.remove('hidden');
-  $('msgList').innerHTML = read.map(m => {
-    const who = (m.done || []).concat(localAcks(m.id)).filter((n, i, a) => a.map(normN).indexOf(normN(n)) === i);
-    return '<div class="rec"><div class="r1"><span>Message</span><span class="tm">' + esc(m.created || '') + '</span></div>' +
-      '<div class="mt">' + esc(m.text) + '</div>' +
-      (who.length ? '<span class="chip ok">&#10003; ' + esc(who.join(', ')) + '</span>' : '') + '</div>';
-  }).join('');
-}
-function confirmNotice(m, name){
-  const all = loadJSON(LS_ACKS, {});
-  const k = ackKey(m.id);
-  all[k] = (all[k] || []).concat([name]);
-  saveJSON(LS_ACKS, all);
-  const q = loadJSON(LS_ACKQ, []);
-  q.push({ id: m.id, team: teamCode(), name: name, device: deviceCode() });
-  saveJSON(LS_ACKQ, q);
-  renderNotice();
-  flushAcks();
-}
-let ackBusy = false;
-async function flushAcks(){
-  if(ackBusy || !navigator.onLine) return;
-  ackBusy = true;
-  try{
-    let q = loadJSON(LS_ACKQ, []);
-    while(q.length){
-      const a = q[0];
-      let r = null;
-      try{ r = await fetchJSON('format=ack&id=' + encodeURIComponent(a.id) + '&team=' + encodeURIComponent(a.team) + '&name=' + encodeURIComponent(a.name) + '&device=' + encodeURIComponent(a.device)); }catch(e){ break; }
-      // "Unknown message" = the supervisor deleted it: nothing left to confirm, drop it too.
-      if(r && (r.ok || r.error === 'Unknown message')){ q = loadJSON(LS_ACKQ, []).slice(1); saveJSON(LS_ACKQ, q); } else break;
-    }
-  }finally{ ackBusy = false; }
-}
-async function pollNotices(){
-  if(noticeBusy || !teamCode() || localStorage.getItem(LS_SIGNED_IN) !== '1') return;
-  noticeBusy = true;
-  try{
-    await flushAcks();
-    if(navigator.onLine){
-      const r = await fetchJSON('format=notices&team=' + encodeURIComponent(teamCode()));
-      if(r && Array.isArray(r.messages)){ noticeData = r; saveJSON(LS_NOTICES, { team: teamCode(), data: r }); }
-    }
-  }catch(e){}
-  noticeBusy = false;
-  renderNotice();
-}
-function loadNoticeCache(){
-  const c = loadJSON(LS_NOTICES, {});
-  noticeData = (c.team === teamCode() && c.data && Array.isArray(c.data.messages)) ? c.data : { messages: [] };
-  noticeShown = '';
-}
-setInterval(() => { pollNotices(); }, 45 * 1000);
-document.addEventListener('visibilitychange', () => { if(!document.hidden) pollNotices(); });
-
-/* ================= Emergency Numbers (filled by the supervisor from the dashboard) ================= */
-const LS_EMG = 'onboardpatrol_emergency';
-let emgData = loadJSON(LS_EMG, []);
-async function syncEmergency(){
-  try{
-    if(!navigator.onLine) return;
-    const r = await fetchJSON('format=emergency');
-    if(r && Array.isArray(r.items)){ emgData = r.items; saveJSON(LS_EMG, emgData); }
-  }catch(e){}
-  if(contentView === 'emg') renderEmergency();
-}
-function renderEmergency(){
-  $('contentTitle').textContent = 'Emergency Numbers';
-  $('contentBody').innerHTML = emgData.length ? emgData.map(c =>
-    '<div class="emg"' + (c.sup ? ' style="border:2px solid #60a5fa;"' : '') + '><div><div class="en">' + esc(c.name) + '</div>' + (c.note ? '<div class="eo">' + esc(c.note) + '</div>' : '') + '</div>' +
-    '<a class="call" href="tel:' + esc(String(c.number).replace(/[^0-9+*#]/g, '')) + '">' + esc(c.number) + '</a></div>').join('')
-    : '<div class="note">No emergency numbers have been added yet.</div>';
-}
-function openEmergency(){
-  contentView = 'emg';
-  $('contentBack').classList.add('hidden');
-  renderEmergency();
-  showContent();
-  syncEmergency();
-}
-$('emgBtn').addEventListener('click', openEmergency);
-syncEmergency();
-setInterval(syncEmergency, 10 * 60 * 1000);
-window.addEventListener('online', syncEmergency);
-
-/* ================= Announcements from the supervisor (also shown on the wall display) ================= */
-const LS_ANN = 'onboardpatrol_ann';
-function renderAnn(items){
-  const box = $('annBar');
-  if(!items || !items.length){ box.classList.add('hidden'); box.innerHTML = ''; return; }
-  const esc1 = t => String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  // each announcement: still text box, or a line scrolling right to left (chosen by the supervisor)
-  const sig = JSON.stringify(items.map(a => [a.id, a.text, a.phone]));
-  if(box.dataset.sig === sig && !box.classList.contains('hidden')) return;   // same content: do not restart the scrolling
-  box.dataset.sig = sig;
-  box.innerHTML = '<div class="at">Announcement</div>' + items.map(a => a.phone === 'scroll'
-    ? '<div class="ai am"><span>' + esc1(a.text) + '</span></div>'
-    : '<div class="ai">' + esc1(a.text) + '</div>').join('');
-  box.classList.remove('hidden');
-  box.querySelectorAll('.am').forEach(row => {
-    const sp = row.firstChild; if(!sp.animate) return;
-    const w = sp.scrollWidth, cw = row.clientWidth || (window.innerWidth - 60), speed = 70;   // pixels per second
-    sp.animate([{ transform: 'translateX(' + cw + 'px)' }, { transform: 'translateX(' + (-w) + 'px)' }], { duration: (w + cw) / speed * 1000, iterations: Infinity });
-  });
-}
-async function pollAnn(){
-  try{
-    if(!navigator.onLine) throw new Error('offline');
-    const r = await fetchJSON('format=announcements');
-    if(r && Array.isArray(r.items)){ saveJSON(LS_ANN, r.items); renderAnn(r.items); return; }
-  }catch(e){}
-}
-renderAnn(loadJSON(LS_ANN, []));
-pollAnn();
-setInterval(pollAnn, 60 * 1000);
-document.addEventListener('visibilitychange', () => { if(!document.hidden) pollAnn(); });
-window.addEventListener('online', pollAnn);
-
-/* ================= Briefing and Training ================= */
-const LS_CONTENT = 'onboardpatrol_content';
-const LS_BRSEEN = 'onboardpatrol_brief_seen';
-let contentData = loadJSON(LS_CONTENT, { briefing: null, training: [] });
-let contentView = '';   // 'brief' | 'list' | 'item'
-const briefStamp = () => contentData.briefing ? (contentData.briefing.updated || 'x') : '';
-function updateBriefDot(){
-  const b = contentData.briefing;
-  const has = !!(b && (b.title || b.body || (b.media && b.media.length)));
-  $('briefDot').classList.toggle('hidden', !(has && localStorage.getItem(LS_BRSEEN) !== briefStamp()));
-}
-async function syncContent(){
-  try{
-    if(!navigator.onLine) return;
-    const r = await fetchJSON('format=content');
-    if(r && Array.isArray(r.training)){ contentData = { briefing: r.briefing || null, training: r.training }; saveJSON(LS_CONTENT, contentData); }
-  }catch(e){}
-  updateBriefDot();
-  if(!$('contentOverlay').classList.contains('hidden')) refreshContentView();
-}
-// Turn a link into an embedded player, an image, a video or a plain "open" link. https only.
-function mediaHtml(u){
-  u = String(u || '').trim();
-  if(!/^https:\/\/[^\s"'<>]+$/i.test(u)) return '';
-  let m;
-  const frame = src => '<div class="frame"><iframe src="' + esc(src) + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy" referrerpolicy="no-referrer"></iframe></div>';
-  if((m = /^https:\/\/(?:www\.|m\.)?youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)([\w-]{6,20})/i.exec(u)) || (m = /^https:\/\/youtu\.be\/([\w-]{6,20})/i.exec(u)))
-    return frame('https://www.youtube-nocookie.com/embed/' + m[1]);
-  if((m = /^https:\/\/(?:www\.)?vimeo\.com\/(\d+)/i.exec(u)))
-    return frame('https://player.vimeo.com/video/' + m[1]);
-  if((m = /^https:\/\/drive\.google\.com\/file\/d\/([\w-]+)/i.exec(u)) || (m = /^https:\/\/drive\.google\.com\/(?:open|uc)\?(?:[^#]*&)?id=([\w-]+)/i.exec(u)))
-    return frame('https://drive.google.com/file/d/' + m[1] + '/preview');
-  const path = u.split('?')[0].split('#')[0];
-  if(/\.(jpe?g|png|gif|webp|avif)$/i.test(path)) return '<img src="' + esc(u) + '" alt="" loading="lazy" referrerpolicy="no-referrer">';
-  if(/\.(mp4|webm|m4v|mov)$/i.test(path)) return '<video src="' + esc(u) + '" controls playsinline preload="metadata"></video>';
-  return '<a class="ext" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">Open link</a>';
-}
-function contentBlock(it){
-  let h = '';
-  if(it.body) h += '<div class="ctext">' + esc(it.body) + '</div>';
-  (it.media || []).forEach(u => { const x = mediaHtml(u); if(x) h += '<div class="cmedia">' + x + '</div>'; });
-  return h || '<div class="note">Nothing here yet.</div>';
-}
-function showContent(){ $('contentOverlay').classList.remove('hidden'); $('contentOverlay').scrollTop = 0; }
-function closeContent(){ $('contentOverlay').classList.add('hidden'); $('contentBody').innerHTML = ''; contentView = ''; }
-function openBriefing(){
-  contentView = 'brief';
-  const b = contentData.briefing;
-  $('contentBack').classList.add('hidden');
-  $('contentTitle').textContent = (b && b.title) || 'Briefing';
-  $('contentBody').innerHTML = b ? contentBlock(b) : '<div class="note">No briefing at the moment.</div>';
-  try{ localStorage.setItem(LS_BRSEEN, briefStamp()); }catch(e){}
-  updateBriefDot();
-  showContent();
-  syncContent();
-}
-function openTrainingList(){
-  contentView = 'list';
-  $('contentBack').classList.add('hidden');
-  $('contentTitle').textContent = 'Training';
-  const t = contentData.training || [];
-  $('contentBody').innerHTML = t.length ? t.map((x, i) => '<button class="citem" data-i="' + i + '"><span>' + esc(x.title) + '</span><span>&rsaquo;</span></button>').join('') : '<div class="note">No training items yet.</div>';
-  $('contentBody').querySelectorAll('.citem').forEach(b => b.addEventListener('click', () => openTrainingItem(Number(b.getAttribute('data-i')))));
-  showContent();
-}
-function openTrainingItem(i){
-  const x = (contentData.training || [])[i];
-  if(!x) return;
-  contentView = 'item';
-  $('contentBack').classList.remove('hidden');
-  $('contentTitle').textContent = x.title;
-  $('contentBody').innerHTML = contentBlock(x);
-  $('contentOverlay').scrollTop = 0;
-  $('contentOverlay').dataset.id = x.id;
-}
-function refreshContentView(){
-  // keep what the person is looking at, unless it was removed
-  if(contentView === 'brief'){ const sc = $('contentOverlay').scrollTop; openBriefing_noSync(); $('contentOverlay').scrollTop = sc; }
-  else if(contentView === 'list') openTrainingList();
-  else if(contentView === 'item'){
-    const id = $('contentOverlay').dataset.id;
-    const i = (contentData.training || []).findIndex(x => x.id === id);
-    if(i < 0) openTrainingList();
-  }
-}
-function openBriefing_noSync(){
-  const b = contentData.briefing;
-  $('contentTitle').textContent = (b && b.title) || 'Briefing';
-  $('contentBody').innerHTML = b ? contentBlock(b) : '<div class="note">No briefing at the moment.</div>';
-  try{ localStorage.setItem(LS_BRSEEN, briefStamp()); }catch(e){}
-  updateBriefDot();
-}
-$('briefBtn').addEventListener('click', openBriefing);
-$('trainBtn').addEventListener('click', () => { openTrainingList(); syncContent(); });
-$('contentClose').addEventListener('click', closeContent);
-$('contentBack').addEventListener('click', () => { if(contentView === 'tmove') openTrains(); else openTrainingList(); });
-
-/* ================= Trains in service (Irish Rail, through the Onboard Apps Script) ================= */
-const LS_TQ = 'onboardpatrol_train_q';
-let trainsData = null, trainTimer = null, trainSel = null;
-function tq(){ try{ return localStorage.getItem(LS_TQ) || ''; }catch(e){ return ''; } }
-function lateHtml(txt){ return esc(txt).replace(/\((\d+) mins? late\)/i, '<span class="late">($1 min late)</span>').replace(/\((\d+) mins? early\)/i, '<span class="ontime">($1 min early)</span>').replace(/\(On time\)/i, '<span class="ontime">(on time)</span>'); }
-function statusName(s){ return s === 'R' ? 'Running' : s === 'N' ? 'Not started' : s === 'T' ? 'Terminated' : s; }
-function renderTrains(){
-  if(contentView !== 'trains') return;
-  const box = $('trainList'); if(!box) return;
-  if(!trainsData){ box.innerHTML = '<div class="note">Loading…</div>'; return; }
-  if(!trainsData.ok){ box.innerHTML = '<div class="note">Could not get the trains from Irish Rail right now. Try again in a minute.</div>'; return; }
-  const q = ($('trainQ').value || '').trim().toLowerCase();
-  let list = trainsData.trains.filter(t => !q || (t.id + ' ' + t.msg).toLowerCase().indexOf(q) >= 0);
-  list.sort((a, b) => (a.status === 'R' ? 0 : 1) - (b.status === 'R' ? 0 : 1) || a.id.localeCompare(b.id));
-  const at = new Date(trainsData.at);
-  $('trainInfo').textContent = list.length + ' of ' + trainsData.trains.length + ' trains · updated ' + at.toLocaleTimeString('en-IE', { hour:'2-digit', minute:'2-digit' });
-  box.innerHTML = list.length ? list.slice(0, 150).map(t =>
-    '<button class="titem" data-id="' + esc(t.id) + '" data-date="' + esc(t.date) + '"><span class="tid">' + esc(t.id) + '</span><span class="tst ' + esc(t.status) + '">' + esc(statusName(t.status)) + '</span>' +
-    (t.dir ? ' <span class="note" style="margin:0">' + esc(t.dir) + '</span>' : '') +
-    '<div class="trt">' + lateHtml(t.route) + '</div>' + (t.where ? '<div class="twh">' + esc(t.where) + '</div>' : '') + '</button>').join('')
-    : '<div class="note">No train matches "' + esc(q) + '".</div>';
-  box.querySelectorAll('.titem').forEach(b => b.addEventListener('click', () => openTrainMoves(b.getAttribute('data-id'), b.getAttribute('data-date'))));
-}
-async function loadTrains(){
-  try{ trainsData = await fetchJSON('format=trains'); }catch(e){ trainsData = { ok:false }; }
-  renderTrains();
-}
-const LS_TTAB = 'onboardpatrol_train_tab';
-let trainTab = 'dep', stationData = null;
-try{ trainTab = localStorage.getItem(LS_TTAB) || 'dep'; }catch(e){}
-function openTrains(){
-  contentView = 'trains'; trainSel = null;
-  $('contentBack').classList.add('hidden');
-  $('contentTitle').textContent = 'Trains';
-  $('contentBody').innerHTML = '<div class="ttabs"><button data-t="dep">Connolly departures</button><button data-t="arr">Connolly arrivals</button><button data-t="all">All trains</button></div>' +
-    '<div id="tAll"><input class="tsearch" id="trainQ" type="search" placeholder="Train ID (e.g. E109), station or line…" autocomplete="off">' +
-    '<div class="note" id="trainInfo" style="margin-top:4px"></div><div id="trainList"></div></div><div id="tBoard"></div>';
-  $('trainQ').value = tq();
-  $('trainQ').addEventListener('input', () => { try{ localStorage.setItem(LS_TQ, $('trainQ').value); }catch(e){} renderTrains(); });
-  $('contentBody').querySelectorAll('.ttabs button').forEach(b => b.addEventListener('click', () => { trainTab = b.getAttribute('data-t'); try{ localStorage.setItem(LS_TTAB, trainTab); }catch(e){} showTrainTab(); }));
-  showContent();
-  showTrainTab();
-  clearInterval(trainTimer);
-  trainTimer = setInterval(() => {
-    if($('contentOverlay').classList.contains('hidden') || (contentView !== 'trains' && contentView !== 'tmove')){ clearInterval(trainTimer); return; }
-    if(contentView === 'trains'){ if(trainTab === 'all') loadTrains(); else loadStation(); } else if(trainSel) loadTrainMoves();
-  }, 30000);
-}
-function showTrainTab(){
-  $('contentBody').querySelectorAll('.ttabs button').forEach(b => b.classList.toggle('on', b.getAttribute('data-t') === trainTab));
-  $('tAll').style.display = trainTab === 'all' ? '' : 'none';
-  $('tBoard').style.display = trainTab === 'all' ? 'none' : '';
-  if(trainTab === 'all'){ renderTrains(); loadTrains(); } else { renderBoard(); loadStation(); }
-}
-async function loadStation(){
-  try{ stationData = await fetchJSON('format=station&code=CNLLY'); }catch(e){ stationData = { ok:false }; }
-  renderBoard();
-}
-function renderBoard(){
-  if(contentView !== 'trains' || trainTab === 'all') return;
-  const box = $('tBoard'); if(!box) return;
-  if(!stationData){ box.innerHTML = '<div class="note">Loading…</div>'; return; }
-  if(!stationData.ok){ box.innerHTML = '<div class="note">Could not get the Connolly board from Irish Rail right now. Try again in a minute.' + (stationData.error ? ' (' + esc(stationData.error) + ')' : '') + '</div>'; return; }
-  const dep = trainTab === 'dep';
-  // departures: trains that start or stop here; arrivals: trains that end or stop here
-  let rows = stationData.rows.filter(r => dep ? (r.type === 'O' || r.type === 'S') : (r.type === 'D' || r.type === 'S'));
-  rows.sort((a, b) => a.dueIn - b.dueIn);
-  const at = new Date(stationData.at);
-  let h = '<div class="note" style="margin-top:0">' + esc(stationData.name || 'Connolly') + ' · next 90 minutes · Irish Rail time ' + esc(stationData.query || at.toLocaleTimeString('en-IE', { hour:'2-digit', minute:'2-digit' })) + ' · tap a train to see where it is</div>';
-  if(!rows.length){ box.innerHTML = h + '<div class="note">No ' + (dep ? 'departures' : 'arrivals') + ' in the next 90 minutes.</div>'; return; }
-  h += '<table class="mv brd"><thead><tr><th>Train</th><th>' + (dep ? 'To' : 'From') + '</th><th>Sched.</th><th>Expected</th><th>Late</th></tr></thead><tbody>';
-  rows.forEach(r => {
-    const sch = tm(dep ? r.schDep : r.schArr) || tm(r.schArr) || tm(r.schDep), exp = tm(dep ? r.expDep : r.expArr) || tm(r.expArr) || tm(r.expDep);
-    r.late = Math.max(r.late || 0, diffMin(sch, exp));   // the bigger of Irish Rail's "late" and expected − scheduled
-    const live = !!(r.last || (r.status && !/no information/i.test(r.status)));
-    const late = r.late > 0 ? '<span class="late">+' + r.late + ' min</span>' : r.late < 0 ? '<span class="ontime">' + r.late + ' min</span>' : live ? '<span class="ontime">on time</span>' : '<span style="color:var(--sub);font-size:12px">timetable</span>';
-    h += '<tr data-id="' + esc(r.id) + '" data-date="' + esc(r.date) + '"' + (r.late >= 10 ? ' class="bad"' : '') + '><td>' + esc(r.id) + '</td><td>' + esc(dep ? r.dest : r.origin) +
-      (r.last ? '<div class="note" style="margin:2px 0 0;font-size:11px">' + esc(r.last) + '</div>' : '') + '</td><td>' + esc(sch) + '</td><td>' + esc(exp) + '</td><td>' + late + '</td></tr>';
-  });
-  box.innerHTML = h + '</tbody></table><div class="note">Red rows: 10 minutes late or more · "timetable" = not started yet or no live position · updates every 30 seconds</div>';
-  box.querySelectorAll('tr[data-id]').forEach(tr => tr.addEventListener('click', () => openTrainMoves(tr.getAttribute('data-id'), tr.getAttribute('data-date'))));
-}
-function diffMin(a, b){ if(!a || !b) return 0; const x = a.split(':'), y = b.split(':'); let d = (+y[0]*60 + +y[1]) - (+x[0]*60 + +x[1]); if(d < -720) d += 1440; if(d > 720) d -= 1440; return d; }
-function tm(v){ return v && !/^00:00(:00)?$/.test(v) ? String(v).slice(0, 5) : ''; }
-function renderTrainMoves(d){
-  if(contentView !== 'tmove') return;
-  const box = $('moveBox'); if(!box) return;
-  if(!d){ box.innerHTML = '<div class="note">Loading…</div>'; return; }
-  if(!d.ok || !d.stops || !d.stops.length){ box.innerHTML = '<div class="note">No movements found for this train today.</div>'; return; }
-  const t = (trainsData && trainsData.ok && trainsData.trains.find(x => x.id === trainSel.id)) || null;
-  const first = d.stops[0];
-  let h = '<div class="note" style="margin-top:0">' + esc(first.origin) + ' → ' + esc(first.dest) + (t ? '<br>' + lateHtml(t.route) + (t.where ? '<br>' + esc(t.where) : '') : '') + '</div>';
-  h += '<table class="mv"><thead><tr><th>Station</th><th>Sched.</th><th>Expected</th><th>Actual</th></tr></thead><tbody>';
-  d.stops.filter(s => s.type !== 'T' || s.stop === 'C' || s.stop === 'N').forEach(s => {
-    const done = !!(tm(s.dep) || (s.type === 'D' && tm(s.arr)));
-    const cls = s.stop === 'C' ? 'cur' : s.stop === 'N' ? 'nxt' : done ? 'done' : '';
-    const sch = tm(s.schDep) || tm(s.schArr), exp = tm(s.expDep) || tm(s.expArr), act = tm(s.dep) || tm(s.arr);
-    const late = sch && exp && exp > sch ? ' class="late"' : '';
-    h += '<tr class="' + cls + '"><td>' + (s.stop === 'C' ? '🚆 ' : s.stop === 'N' ? '➡ ' : '') + esc(s.name) + '</td><td>' + esc(sch) + '</td><td' + late + '>' + esc(act ? '' : exp) + '</td><td>' + esc(act) + '</td></tr>';
-  });
-  h += '</tbody></table><div class="note">🚆 where it is now · ➡ next stop · updates every 30 seconds</div>';
-  box.innerHTML = h;
-}
-async function loadTrainMoves(){
-  if(!trainSel) return;
-  let d; try{ d = await fetchJSON('format=trainmoves&id=' + encodeURIComponent(trainSel.id) + '&date=' + encodeURIComponent(trainSel.date || '')); }catch(e){ d = { ok:false }; }
-  renderTrainMoves(d);
-}
-function openTrainMoves(id, date){
-  contentView = 'tmove'; trainSel = { id, date };
-  $('contentBack').classList.remove('hidden');
-  $('contentTitle').textContent = 'Train ' + id;
-  $('contentBody').innerHTML = '<div id="moveBox"></div>';
-  $('contentOverlay').scrollTop = 0;
-  renderTrainMoves(null);
-  loadTrainMoves();
-}
-$('trainsBtn').addEventListener('click', openTrains);
-setInterval(syncContent, 5 * 60 * 1000);
-
-/* ================= Boot ================= */
-function init(){
-  setTimeout(checkRevoked, 500);
-  if(!deviceCode()){
-    showScreen('setupScreen');
-    renderTeamOptions();
-    loadTeamsForSetup();
-    return;
-  }
-  syncTeams().then(() => {
-    if(!$('mainScreen').classList.contains('hidden')){ $('teamLabelMain').textContent = teamName(teamCode()); }
-    else if(!$('loginScreen').classList.contains('hidden')){ $('teamLabel').textContent = teamName(teamCode()); }
-  });
-  if(!teamCode()){ goToTeamPick(); return; }
-  if(localStorage.getItem(LS_SIGNED_IN) === '1') enterMain();
-  else goToLogin();
-}
-init();
+  q.addEventListener('input', f);
+  q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { var a = document.querySelector('.sec:not(.hidden) a.app:not(.hidden)'); if (a) a.click(); } });
+  document.addEventListener('keydown', function (e) { if (e.key === '/' && document.activeElement !== q) { e.preventDefault(); q.focus(); } });
+})();
 </script>
-
 <script>
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', function () {
-    navigator.serviceWorker.register('sw.js').catch(function () {});
-  });
-}
+// LT (Late Trains) always opens on today's date
+(function () { var d = new Date(), iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  var a = document.getElementById('ltLink'); if (a) a.href = a.href.split('?')[0] + '?searchDate=' + iso; })();
+</script>
+<script>
+// Yesterday's last services of the night (21:00 – 04:00) that were 5+ minutes late at Connolly
+(function () {
+  var URL = 'https://script.google.com/macros/s/AKfycbzyF9G_x34LnFZwufDixy3yff7WdMxnVlfeohSYnmlN8Dg025mdryAWMy1K-z0UA6dPTw/exec';
+  var box = document.getElementById('lateNight');
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  // the 4-line window slides down one line at a time, then back to the top; stops while touched or under the mouse
+  function autoScroll(win) {
+    if (!win || win.scrollHeight <= win.clientHeight + 2) return;
+    var hold = false, dir = 1;
+    ['mouseenter', 'touchstart'].forEach(function (ev) { win.addEventListener(ev, function () { hold = true; }, { passive: true }); });
+    ['mouseleave', 'touchend'].forEach(function (ev) { win.addEventListener(ev, function () { setTimeout(function () { hold = false; }, 3000); }, { passive: true }); });
+    setInterval(function () {
+      if (hold || document.hidden) return;
+      var max = win.scrollHeight - win.clientHeight;
+      if (dir > 0 && win.scrollTop >= max - 1) dir = -1; else if (dir < 0 && win.scrollTop <= 1) dir = 1;
+      win.scrollBy({ top: dir > 0 ? 19 : -max, behavior: 'smooth' });
+    }, 2200);
+  }
+  function day(iso) { var d = new Date(iso + 'T12:00:00'); return d.toLocaleDateString('en-IE', { weekday: 'short', day: '2-digit', month: 'short' }); }
+  fetch(URL + '?format=latenight&t=' + Date.now()).then(function (r) { return r.json(); }).then(function (d) {
+    if (!d || !d.ok) { box.innerHTML = '<div class="ln-note">Train history not switched on yet.</div>'; return; }
+    var h = '<div class="ln-head"><span>' + esc(day(d.date)) + ' · ' + esc(d.from) + '–' + esc(d.to) + ' · ' + (d.count ? d.count + ' late (' + d.minLate + '+ min)' : 'no train ' + d.minLate + '+ min late') + '</span>' +
+      '<a href="https://connollysite.github.io/onboardpatrol/trains.html#history" target="_blank" rel="noopener">History →</a></div>';
+    if (d.count) {
+      h += '<div class="ln-win" id="lnWin">' + d.rows.map(function (r) {
+        return '<div class="ln-row" title="' + esc(r.where) + '"><span>' + esc(r.time) + '</span><b>' + esc(r.id) + '</b><span>' + esc(r.origin) + ' → ' + esc(r.dest) + '</span><span class="ln-late">+' + r.late + '</span></div>';
+      }).join('') + '</div>';
+    }
+    box.innerHTML = h;
+    autoScroll(document.getElementById('lnWin'));
+  }).catch(function () { box.innerHTML = '<div class="ln-note">Could not load the train delays right now.</div>'; });
+})();
 </script>
 </body>
 </html>
