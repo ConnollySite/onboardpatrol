@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Trains – Connolly</title>
+<title>Trains</title>
 <meta name="theme-color" content="#0E2A47">
 <style>
   :root { --navy:#0E2A47; --bg:#F3F6FA; --card:#fff; --line:#e3e8ef; --sub:#5B6B84; --late:#b91c1c; --ok:#047857; }
@@ -11,6 +11,9 @@
   body { margin: 0; background: var(--bg); color: #14213d; font: 14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
   header { background: var(--navy); color: #fff; padding: 12px 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   header h1 { font-size: 18px; margin: 0; flex: 1; }
+  .stpick { display: flex; gap: 6px; }
+  .stpick input { padding: 7px 10px; border-radius: 8px; border: 0; font-size: 14px; width: 210px; }
+  .stpick button { border: 1px solid rgba(255,255,255,.5); background: transparent; color: #fff; border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: 13px; }
   header .upd { font-size: 12px; opacity: .8; }
   main { padding: 14px 16px 30px; max-width: 1400px; margin: 0 auto; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -42,17 +45,23 @@
 </style>
 </head>
 <body>
-<header><h1>🚆 Trains · Connolly</h1><div class="upd" id="upd"></div></header>
+<header><h1>🚆 Trains · <span id="stName">Connolly</span></h1>
+  <div class="stpick"><input id="stQ" list="stList" placeholder="Change station…" autocomplete="off"><datalist id="stList"></datalist><button id="stCon" type="button" title="Back to Connolly">Connolly</button></div>
+  <div class="upd" id="upd"></div></header>
 <main>
   <div class="grid">
     <div class="card"><h2>Departures <span>next 90 min</span></h2><div id="dep"></div></div>
     <div class="card"><h2>Arrivals <span>next 90 min</span></h2><div id="arr"></div></div>
   </div>
+  <div class="grid" style="margin-top:14px">
+    <div class="card"><h2>Departed · last hour <span id="pastInfo"></span></h2><div id="pdep"></div></div>
+    <div class="card"><h2>Arrived · last hour</h2><div id="parr"></div></div>
+  </div>
   <div class="card" style="margin-top:14px"><h2>All trains in service <span id="allInfo"></span></h2>
     <input type="search" id="q" placeholder="Train ID (e.g. E109), station or line…" autocomplete="off">
     <div id="all"></div>
   </div>
-  <div class="card" id="history" style="margin-top:14px"><h2>History · late trains at Connolly <span id="hInfo"></span></h2>
+  <div class="card" id="history" style="margin-top:14px"><h2>History · late trains at Connolly (only Connolly is recorded) <span id="hInfo"></span></h2>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
       <input type="date" id="hDate" style="padding:8px 10px;font-size:14px;border:1px solid #c9d2df;border-radius:9px">
       <input type="search" id="hQ" placeholder="Train ID or line…" style="max-width:260px;margin:0">
@@ -77,7 +86,7 @@ function lateText(t) { return esc(t).replace(/\((\d+) mins? late\)/i, '<span cla
 function board(dep) {
   var box = $(dep ? 'dep' : 'arr');
   if (!station) { box.innerHTML = '<div class="note">Loading…</div>'; return; }
-  if (!station.ok) { box.innerHTML = '<div class="note">Could not get the Connolly board from Irish Rail right now.' + (station.error ? ' (' + esc(station.error) + ')' : '') + '</div>'; return; }
+  if (!station.ok) { box.innerHTML = '<div class="note">Could not get the ' + esc(stName) + ' board from Irish Rail right now.' + (station.error ? ' (' + esc(station.error) + ')' : '') + '</div>'; return; }
   var rows = station.rows.filter(function (r) { return dep ? (r.type === 'O' || r.type === 'S') : (r.type === 'D' || r.type === 'S'); }).sort(function (a, b) { return a.dueIn - b.dueIn; });
   if (!rows.length) { box.innerHTML = '<div class="note">Nothing in the next 90 minutes.</div>'; return; }
   box.innerHTML = '<table><thead><tr><th>Train</th><th>' + (dep ? 'To' : 'From') + '</th><th>Sched.</th><th>Expected</th><th>Late</th></tr></thead><tbody>' +
@@ -121,11 +130,47 @@ function openMoves(id, date) { sel = { id: id, date: date }; $('mvTitle').textCo
 $('mvClose').onclick = function () { $('mv').classList.remove('open'); sel = null; };
 $('mv').onclick = function (e) { if (e.target === this) $('mvClose').onclick(); };
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape') $('mvClose').onclick(); });
-document.addEventListener('click', function (e) { var tr = e.target.closest('#dep tr[data-id], #arr tr[data-id], #all tr[data-id]'); if (tr) openMoves(tr.getAttribute('data-id'), tr.getAttribute('data-date')); });
+document.addEventListener('click', function (e) { var tr = e.target.closest('#dep tr[data-id], #arr tr[data-id], #all tr[data-id], #pdep tr[data-id], #parr tr[data-id]'); if (tr) openMoves(tr.getAttribute('data-id'), tr.getAttribute('data-date')); });
 try { $('q').value = localStorage.getItem('sup_train_q') || ''; } catch (e) {}
 $('q').oninput = function () { try { localStorage.setItem('sup_train_q', this.value); } catch (e) {} all(); };
+// ---- the last hour (kept by the Onboard Apps Script, read every 5 minutes) ----
+var past = null;
+// ---- station: Connolly by default, any other from the list (remembered) ----
+var stCode = 'CNLLY', stName = 'Dublin Connolly', stations = [];
+try { var sv = JSON.parse(localStorage.getItem('trains_station') || 'null'); if (sv && sv.code) { stCode = sv.code; stName = sv.name; } } catch (e) {}
+document.getElementById('stName').textContent = stName;
+function setStation(code, name) {
+  stCode = code; stName = name; $('stName').textContent = name; $('stQ').value = '';
+  try { localStorage.setItem('trains_station', JSON.stringify({ code: code, name: name })); } catch (e) {}
+  station = null; past = null; board(true); board(false); drawPast(true); drawPast(false); refresh();
+}
+get('format=stations').then(function (r) {
+  if (!r || !r.ok) return; stations = r.stations;
+  $('stList').innerHTML = stations.map(function (x) { return '<option value="' + esc(x.name) + '"></option>'; }).join('');
+});
+document.getElementById('stQ').addEventListener('change', function () {
+  var v = this.value.trim().toLowerCase(), f = stations.filter(function (x) { return x.name.toLowerCase() === v || x.code.toLowerCase() === v; })[0];
+  if (f) setStation(f.code, f.name);
+});
+document.getElementById('stCon').onclick = function () { setStation('CNLLY', 'Dublin Connolly'); };
+function irDate(iso) { if (!iso) return ''; var p = iso.split('-'); return p[2] + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+p[1] - 1] + ' ' + p[0]; }
+function drawPast(dep) {
+  var box = $(dep ? 'pdep' : 'parr');
+  if (!past) { box.innerHTML = '<div class="note">Loading…</div>'; return; }
+  if (!past.ok) { box.innerHTML = '<div class="note">The last hour is not switched on yet (Onboard Apps Script).</div>'; return; }
+  var rows = past.rows.filter(function (r) { return dep ? (r.kind === 'dep' || r.kind === 'stop') : (r.kind === 'arr' || r.kind === 'stop'); });
+  if (!rows.length) { box.innerHTML = '<div class="note">' + (past.note ? esc(past.note) : 'No train in the last 60 minutes.') + '</div>'; return; }
+  box.innerHTML = '<table><thead><tr><th>Train</th><th>' + (dep ? 'To' : 'From') + '</th><th>Sched.</th><th>' + (dep ? 'Left' : 'Arrived') + '</th><th>Late</th></tr></thead><tbody>' +
+    rows.map(function (r) {
+      return '<tr data-id="' + esc(r.id) + '" data-date="' + esc(irDate(r.date)) + '"' + (r.late >= 10 ? ' class="bad"' : '') + '><td class="id">' + esc(r.id) + '</td><td>' + esc(dep ? r.dest : r.origin) + '</td><td>' + esc(r.sch) + '</td><td>' + esc(r.exp) + '</td><td>' + lateCell(r.late, { last: 'x' }) + '</td></tr>';
+    }).join('') + '</tbody></table>';
+}
+function loadPast() { var asked = stCode; get('format=stationpast&code=' + encodeURIComponent(stCode)).then(function (r) { if (asked !== stCode) return;
+  if (r && r.ok && !r.always && !r.rows.length) r.note = 'Trains here are kept only while this station is open on a screen, so this fills in from now. Connolly is recorded all the time.';  past = r; drawPast(true); drawPast(false); $('pastInfo').textContent = r && r.now ? 'until ' + r.now : ''; }); }
 function refresh() {
-  get('format=station&code=CNLLY').then(function (r) { station = r; board(true); board(false); stamp(); });
+  loadPast();
+  var asked = stCode;
+  get('format=station&code=' + encodeURIComponent(stCode)).then(function (r) { if (asked !== stCode) return; station = r; if (r && r.name) { stName = r.name; $('stName').textContent = stName; } board(true); board(false); stamp(); });
   get('format=trains').then(function (r) { trains = r; all(); });
   if (sel) loadMoves();
 }
