@@ -95,6 +95,16 @@
     .info span { font-size: calc(var(--rh) * .44); }
     #tk { font-size: 4.2vh; }
   }
+  /* big screen: the team's message runs on its own line UNDER the names, across the whole row (like on the phone) */
+  @media (min-width: 801px) {
+    .cols, .row { grid-template-columns: minmax(0,11fr) minmax(0,12fr) minmax(0,77fr); }
+    body.hasnews .cols, body.hasnews .row { grid-template-columns: minmax(0,14fr) minmax(0,15fr) minmax(0,71fr); }
+    .row { grid-template-rows: minmax(0,1fr) auto; }
+    .row .tm, .row .bx, .row .n1 { align-self: center; }
+    .row .info { grid-column: 1 / -1; height: calc(var(--rh) * .52); margin: 0 -1.6vw; padding: 0 1.6vw; background: rgba(0,0,0,.22); border-top: 1px solid rgba(255,255,255,.08); }
+    .row .info span { font-size: calc(var(--rh) * .36); }
+    .row.noinfo .info { display: none; }
+  }
   /* phone: the news card goes under the teams */
   @media (max-width: 800px) {
     /* news and the announcement line first, the teams under them: nobody misses the announcements */
@@ -216,7 +226,7 @@
   // one officers column: the names one under the other (1st, 2nd, 3rd...)
   function setColumns(n) {
     nCols = n;
-    $('cols').innerHTML = '<div>Shift<i>time</i></div><div>Team<i>post</i></div><div>Officers<i>on duty</i></div><div class="pgh">Information<i>messages for the team</i><b id="pgInfo"></b></div>';
+    $('cols').innerHTML = '<div>Shift<i>time</i></div><div>Team<i>post</i></div><div class="pgh">Officers<i>on duty · messages for the team run under the names</i><b id="pgInfo"></b></div>';
   }
   setColumns(2);
   // only the supervisor's messages for that team (typed in the dashboard, Announcements tab)
@@ -237,7 +247,8 @@
     }
     // TV: letters stay big; when the teams do not fit, they are shown in pages that change by themselves
     var narrowP = window.matchMedia && window.matchMedia('(max-width: 800px)').matches;
-    var linesOf = function (r) { return Math.max(1, Math.round(r.ppl.length * 0.62 * 100) / 100); };
+    var INFO_L = 0.52;   // the message line under the names (big screen)
+    var linesOf = function (r) { return Math.max(1, Math.round(r.ppl.length * 0.62 * 100) / 100) + ((r.msgs || []).length ? INFO_L : 0); };
     var groups = [list];
     pageLines = 0;
     if (!narrowP) {
@@ -257,11 +268,12 @@
       var narrow = window.matchMedia && window.matchMedia('(max-width: 800px)').matches;
       box.innerHTML = list.map(function (r) {
         // row height follows the number of names (each name a bit more than half a standard line)
-        var sp = shiftParts(r.time), lines = Math.max(1, Math.round(r.ppl.length * 0.62 * 100) / 100), c1 = '';
+        var hasInfo = (r.msgs || []).length > 0;
+        var sp = shiftParts(r.time), lines = Math.max(1, Math.round(r.ppl.length * 0.62 * 100) / 100) + (hasInfo && !narrow ? INFO_L : 0), c1 = '';
         r.ppl.forEach(function (p) { c1 += personHtml(p); });
         if (!r.ppl.length) c1 = personHtml(null);
         var cells = '<div class="n1">' + c1 + '</div>';
-        return '<div class="row" data-k="' + esc(r.key) + '" data-l="' + lines + '" style="flex-grow:' + lines + ';max-height:' + (15 * lines) + 'vh">' +
+        return '<div class="row' + (hasInfo ? '' : ' noinfo') + '" data-k="' + esc(r.key) + '" data-l="' + lines + '" style="flex-grow:' + lines + ';max-height:' + (15 * lines) + 'vh">' +
           '<div class="tm">' + (sp.start ? esc(sp.start) + (sp.end ? '<small>&rarr; ' + esc(sp.end) + '</small>' : '') : '&mdash;') + '</div>' +
           '<div class="bx"><span class="box">' + esc(r.code) + '</span><span class="tn">' + esc(r.name) + '</span></div>' +
           cells +
