@@ -126,6 +126,7 @@
   .wxr b { font-size: 4vh; text-align: right; }
   .wxr em { font-style: normal; font-size: 4.4vh; text-align: center; }
   .wxr small { font-size: 2.1vh; color: var(--soft); text-align: right; line-height: 1.35; }
+  .wxr small span { display: block; }
   .wxf { font-size: 1.6vh; color: var(--soft); text-align: right; }
   /* phone: the news card goes under the teams */
   @media (max-width: 800px) {
@@ -139,6 +140,19 @@
     .nwt, #nwCard.nomedia .nwt { font-size: 22px; }
     .nwx { font-size: 16px; overflow: visible; }
     #tkLbl { font-size: 14px; padding: 0 10px; }
+  }
+  /* phone: compact weather, same height on the three screens so the teams do not jump */
+  @media (max-width: 800px) {
+    #nwCard.wxc { flex: none; height: 260px; gap: 6px; padding: 10px 12px; }
+    .wxh { font-size: 18px; }
+    .wxico { font-size: 52px; } .wxtemp { font-size: 62px; } .wxword { font-size: 21px; }
+    .wxsub { font-size: 15px; margin-top: 6px; }
+    .wxlist { gap: 3px; }
+    .wxr { font-size: 14px; padding: 0 8px; grid-template-columns: 1fr .4fr 1fr 2fr; }
+    .wxr b { font-size: 16px; } .wxr em { font-size: 18px; }
+    .wxr small { font-size: 11px; white-space: nowrap; }
+    .wxr small span { display: inline; }
+    .wxf { font-size: 10px; }
   }
   /* phone (QR code): one card per team, the page scrolls */
   @media (max-width: 800px) {
@@ -478,8 +492,8 @@
   function wxFmt(d, o) { o.timeZone = 'Europe/Dublin'; return new Intl.DateTimeFormat('en-IE', o).format(d); }
   function wxHM(d) { return wxFmt(d, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); }
   function wxUp() { var now = Date.now(); return (wxData || []).filter(function (t) { return Date.parse(t.time) > now - 3600000; }); }
-  // never on the phone, and never with a forecast more than 6 hours old
-  function wxReady() { return !window.matchMedia('(max-width: 800px)').matches && Date.now() - wxGot < 6 * 3600000 && wxUp().length > 0; }
+  // never with a forecast more than 6 hours old
+  function wxReady() { return Date.now() - wxGot < 6 * 3600000 && wxUp().length > 0; }
   function wxStep(t) { return t.data.next_1_hours || t.data.next_6_hours || t.data.next_12_hours || { summary: {}, details: {} }; }
   function wxSym(t) { return (wxStep(t).summary || {}).symbol_code || ''; }
   function wxIcon(c) {
@@ -495,7 +509,7 @@
   }
   function wxKmh(v) { return Math.round(v * 3.6) + ' km/h'; }
   function wxMm(v) { return (v || 0).toFixed(1) + ' mm'; }
-  function wxRow(label, icon, temp, wind, rain) { return '<div class="wxr"><span>' + label + '</span><em>' + icon + '</em><b>' + temp + '</b><small>💨 ' + wind + '<br>💧 ' + rain + '</small></div>'; }
+  function wxRow(label, icon, temp, wind, rain) { return '<div class="wxr"><span>' + label + '</span><em>' + icon + '</em><b>' + temp + '</b><small><span>💨 ' + wind + '</span> <span>💧 ' + rain + '</span></small></div>'; }
   function wxSceneNow(up) {
     var t = up[0], d = t.data.instant.details;
     return '<div class="wxh">Right now</div><div class="wxnow"><div class="wxico">' + wxIcon(wxSym(t)) + '</div><div class="wxtemp">' + Math.round(d.air_temperature) + '°</div><div class="wxword">' + wxWord(wxSym(t)) + '</div>' +
