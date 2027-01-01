@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#111111">
+<title>Patrol Map — Onboard Patrol</title>
+<style>
+  body.still .team .core, body.still .team .halo, body.still .tm .dot { animation:none !important; }
+  :root { --ink:#111; --sub:#5F6368; --line:#DCDCD6; --bg:#F5F5F2; --blue:#2563EB; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; }
+  body { background:var(--bg); color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,"Segoe UI",system-ui,sans-serif; display:flex; flex-direction:column; }
+  .band { background:#111; color:#fff; padding:8px 14px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .band .t { flex:1; min-width:160px; } .band .ey { font-size:10px; letter-spacing:.18em; text-transform:uppercase; color:#A8A8A8; }
+  .band h1 { margin:1px 0 0; font-size:18px; }
+  .clock { font-size:22px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .clock small { display:block; font-size:11px; font-weight:400; color:#A8A8A8; text-align:right; }
+  .band button { background:transparent; color:#ddd; border:1px solid #444; font:inherit; font-size:13px; padding:6px 10px; cursor:pointer; }
+  .stripe { height:4px; background:var(--blue); }
+  .main { flex:1; display:flex; min-height:0; }
+  .mapbox { flex:1; min-width:0; position:relative; background:#fff; }
+  svg { width:100%; height:100%; display:block; }
+  .side { width:330px; border-left:1px solid var(--line); overflow:auto; background:#fff; }
+  .side h3 { margin:0; padding:9px 12px 5px; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--sub); border-top:1px solid var(--line); }
+  .side h3:first-child { border-top:0; }
+  .tm { display:flex; gap:9px; padding:6px 12px; align-items:flex-start; cursor:pointer; border-bottom:1px solid #f0f0ec; }
+  .tm:hover, .tm.sel { background:#EEF3FD; }
+  .tm .dot { width:26px; height:26px; border-radius:50%; color:#fff; font-size:10.5px; font-weight:800; display:flex; align-items:center; justify-content:center; flex:0 0 auto; }
+  .tm.mv .dot { animation:blink 1s infinite; }
+  .tm b { font-size:13.5px; } .tm .s { font-size:12px; color:var(--sub); } .tm .c { font-size:11.5px; color:#333; margin-top:1px; }
+  .tm.off { opacity:.55; }
+  .legend { position:absolute; left:10px; bottom:10px; background:rgba(255,255,255,.92); border:1px solid var(--line); padding:6px 9px; font-size:11.5px; line-height:1.6; }
+  .legend i { display:inline-block; width:18px; height:4px; vertical-align:middle; margin-right:5px; }
+  .msg { position:absolute; right:10px; top:10px; font-size:12px; color:var(--sub); background:rgba(255,255,255,.9); padding:3px 7px; }
+  @keyframes blink { 0%,100% { opacity:1 } 50% { opacity:.2 } }
+  .team.mv .core { animation:blink 1s infinite; }
+  .team.mv .halo { animation:halo 1.6s infinite; }
+  @keyframes halo { 0% { r:12; opacity:.55 } 100% { r:26; opacity:0 } }
+  .team { cursor:pointer; }
+  .team.sel .core { stroke:#111; stroke-width:3; }
+  .st-label { font-size:9.5px; fill:#555; paint-order:stroke; stroke:#fff; stroke-width:3px; }
+  .st-label.big { font-size:11.5px; font-weight:700; fill:#111; }
+  .far { font-size:10.5px; fill:#777; font-style:italic; paint-order:stroke; stroke:#fff; stroke-width:3px; }
+  .tlabel { font-size:10px; font-weight:800; fill:#fff; pointer-events:none; }
+  .tname { font-size:10px; font-weight:700; fill:#111; paint-order:stroke; stroke:#fff; stroke-width:3px; pointer-events:none; }
+  @media (max-width: 800px) {
+    .main { flex-direction:column; }
+    .mapbox { flex:none; height:62vh; }
+    .side { width:auto; border-left:0; border-top:1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<div class="band">
+  <div class="t"><div class="ey">Connolly Site · Onboard Patrol</div><h1>Patrol Map</h1></div>
+  <div class="clock" id="clock">--:--<small id="dateTxt"></small></div>
+  <button id="refresh">↻</button>
+</div>
+<div class="stripe"></div>
+<div class="main">
+  <div class="mapbox">
+    <svg id="map" viewBox="0 0 860 770" preserveAspectRatio="xMidYMid meet"></svg>
+    <div class="legend"><div><i style="background:#16A34A"></i>DART</div><div><i style="background:#2563EB"></i>Northern</div><div><i style="background:#EA580C"></i>Maynooth / M3</div><div>● blinking = on the train</div></div>
+    <div class="msg" id="msg"></div>
+  </div>
+  <div class="side" id="side"></div>
+</div>
+<script>
+const ENDPOINT = 'https://script.google.com/macros/s/AKfycbzyF9G_x34LnFZwufDixy3yff7WdMxnVlfeohSYnmlN8Dg025mdryAWMy1K-z0UA6dPTw/exec';
+const LS_DATA = 'op_tlm_data';   // same saved data as the Patrol Timeline
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function lsGet(k, fb){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; }catch(e){ return fb; } }
+function lsSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+
+/* ===== simplified rail map (schematic, not to scale) ===== */
+const LINES = [
+  { id:'dartN', color:'#16A34A', st:[['Connolly',470,400],['Clontarf Road',505,368],['Killester',530,343],['Harmonstown',553,320],['Raheny',576,297],['Kilbarrack',599,274],['Howth Junction',622,251]] },
+  { id:'howth', color:'#16A34A', st:[['Howth Junction',622,251],['Bayside',655,262],['Sutton',690,270],['Howth',740,270]] },
+  { id:'north', color:'#2563EB', st:[['Howth Junction',622,251],['Clongriffin',627,222],['Portmarnock',634,194],['Malahide',641,166],['Donabate',643,139],['Rush & Lusk',640,113],['Skerries',645,88],['Balbriggan',638,63],['Drogheda',630,38]] },
+  { id:'northFar', color:'#2563EB', far:true, st:[['Drogheda',630,38],['Dundalk',590,14]] },
+  { id:'dartS', color:'#16A34A', st:[['Connolly',470,400],['Tara Street',485,424],['Pearse',503,441],['Grand Canal Dock',526,455],['Lansdowne Road',546,471],['Sandymount',563,488],['Sydney Parade',580,505],['Booterstown',597,522],['Blackrock',614,539],['Seapoint',631,553],['Salthill',646,566],['Dun Laoghaire',661,579],['Sandycove',676,593],['Glenageary',686,609],['Dalkey',695,625],['Killiney',699,643],['Shankill',695,661],['Bray',688,680],['Greystones',680,706]] },
+  { id:'southFar', color:'#2563EB', far:true, st:[['Greystones',680,706],['Wexford',600,752]] },
+  { id:'maynooth', color:'#EA580C', st:[['Connolly',470,400],['Drumcondra',440,370],['Broombridge',410,348],['Pelletstown',384,342],['Ashtown',360,342],['Navan Road Parkway',336,342],['Castleknock',312,342],['Coolmine',288,342],['Clonsilla',264,342],['Leixlip Confey',236,342],['Leixlip Louisa Bridge',210,342],['Maynooth',182,342],['Kilcock',158,347],['Enfield',134,352]] },
+  { id:'westFar', color:'#EA580C', far:true, st:[['Enfield',134,352],['Mullingar',96,372],['Longford',62,394],['Sligo',26,416]] },
+  { id:'m3', color:'#EA580C', st:[['Clonsilla',264,342],['Hansfield',258,308],['Dunboyne',252,279],['M3 Parkway',246,250]] }
+];
+const BIG = ['Connolly','Howth Junction','Howth','Malahide','Balbriggan','Drogheda','Pearse','Dun Laoghaire','Bray','Greystones','Maynooth','M3 Parkway','Clonsilla','Kilbarrack'];
+const FAR = ['Dundalk','Wexford','Mullingar','Longford','Sligo'];
+const ST = {}, ADJ = {};
+LINES.forEach(L => {
+  L.st.forEach(([n, x, y]) => { ST[n] = { x, y }; ADJ[n] = ADJ[n] || []; });
+  for(let i = 1; i < L.st.length; i++){
+    const a = L.st[i-1][0], b = L.st[i][0], d = Math.hypot(ST[a].x - ST[b].x, ST[a].y - ST[b].y);
+    ADJ[a].push([b, d]); ADJ[b].push([a, d]);
+  }
+});
+// other ways the plans write a station
+const ALIAS = { 'howth jc':'Howth Junction','howth jct':'Howth Junction','howth junction':'Howth Junction','clontarf':'Clontarf Road','clontarf rd':'Clontarf Road',
+  'gran canal':'Grand Canal Dock','grand canal':'Grand Canal Dock','gcd':'Grand Canal Dock','dublin connolly':'Connolly','connolly concourse':'Connolly','connolly station':'Connolly',
+  'connolly platform':'Connolly','dun laoghraire':'Dun Laoghaire','dunlaoghaire':'Dun Laoghaire','navan road':'Navan Road Parkway',
+  'lansdowne rd':'Lansdowne Road','tara':'Tara Street','tara st':'Tara Street','pearse street':'Pearse','rush lusk':'Rush & Lusk','rush':'Rush & Lusk','m3':'M3 Parkway',
+  'leixlip':'Leixlip Confey','louisa bridge':'Leixlip Louisa Bridge','belfast':'Dundalk','rosslare':'Wexford' };
+const norm = s => String(s || '').toLowerCase().replace(/&/g, ' ').replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const KEYS = (() => { const k = []; Object.keys(ST).forEach(n => k.push([norm(n), n])); Object.keys(ALIAS).forEach(a => k.push([a, ALIAS[a]])); return k.sort((a, b) => b[0].length - a[0].length); })();
+function where(text){
+  const t = norm(text); if(!t) return null;
+  for(const [k, n] of KEYS) if(t === k) return n;
+  const pad = ' ' + t + ' ';
+  for(const [k, n] of KEYS) if(k.length > 3 && pad.indexOf(' ' + k + ' ') >= 0) return n;
+  return null;
+}
+function route(a, b){
+  if(a === b) return [a];
+  const dist = { [a]: 0 }, prev = {}, todo = new Set(Object.keys(ST));
+  while(todo.size){
+    let u = null; todo.forEach(n => { if(dist[n] != null && (u == null || dist[n] < dist[u])) u = n; });
+    if(u == null || u === b) break; todo.delete(u);
+    ADJ[u].forEach(([v, d]) => { if(todo.has(v) && (dist[v] == null || dist[u] + d < dist[v])){ dist[v] = dist[u] + d; prev[v] = u; } });
+  }
+  if(dist[b] == null) return null;
+  const p = [b]; while(p[0] !== a) p.unshift(prev[p[0]]); return p;
+}
+function along(path, f){
+  if(path.length === 1) return { x: ST[path[0]].x, y: ST[path[0]].y };
+  let total = 0; const seg = [];
+  for(let i = 1; i < path.length; i++){ const d = Math.hypot(ST[path[i]].x - ST[path[i-1]].x, ST[path[i]].y - ST[path[i-1]].y); seg.push(d); total += d; }
+  let want = Math.max(0, Math.min(1, f)) * total;
+  for(let i = 0; i < seg.length; i++){
+    if(want <= seg[i] || i === seg.length - 1){ const k = seg[i] ? want / seg[i] : 0, A = ST[path[i]], B = ST[path[i+1]]; return { x: A.x + (B.x - A.x) * k, y: A.y + (B.y - A.y) * k }; }
+    want -= seg[i];
+  }
+}
+
+/* ===== data (same feeds and rules as the Patrol Timeline) ===== */
+let data = lsGet(LS_DATA, { teams: [], plans: {}, hol: [], crew: {}, at: 0 });
+async function getJSON(q){ const r = await fetch(ENDPOINT + '?' + q + '&t=' + Date.now()); return await r.json(); }
+async function load(){
+  $('msg').textContent = 'Updating…';
+  try{
+    const teams = await getJSON('format=teams');
+    if(!Array.isArray(teams)) throw new Error('teams');
+    const plans = {}, crew = {};
+    await Promise.all(teams.map(async t => { try{ const p = await getJSON('format=plan&team=' + encodeURIComponent(t.code)); if(Array.isArray(p)) plans[t.code] = p; }catch(e){ plans[t.code] = (data.plans || {})[t.code] || []; } }));
+    let hol = data.hol || [];
+    try{ const h = await getJSON('format=planholidays'); if(Array.isArray(h)) hol = h; }catch(e){}
+    await Promise.all(teams.map(async t => { try{ const c = await getJSON('format=crew&team=' + encodeURIComponent(t.code)); crew[t.code] = (c && Array.isArray(c.posts)) ? c.posts : []; }catch(e){ crew[t.code] = (data.crew || {})[t.code] || []; } }));
+    data = { teams: teams.map(t => ({ code: String(t.code), name: String(t.name) })), plans, hol, crew, at: Date.now() };
+    lsSet(LS_DATA, data);
+    $('msg').textContent = '';
+  }catch(e){ $('msg').textContent = 'Could not reach the server — showing the last saved plans.'; }
+  draw();
+}
+const OVERRIDE = (/[?&]at=(\d{1,2}):?(\d{2})/.exec(location.search) || null);
+function clockNow(){
+  const parts = {};
+  new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Dublin', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(new Date()).forEach(p => { parts[p.type] = p.value; });
+  let min = Number(parts.hour) % 24 * 60 + Number(parts.minute) + Number(parts.second) / 60;
+  if(OVERRIDE) min = Number(OVERRIDE[1]) * 60 + Number(OVERRIDE[2]);
+  return { iso: parts.year + '-' + parts.month + '-' + parts.day, min };
+}
+function dutyIso(c){ if(c.min >= 120) return c.iso; const d = new Date(c.iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); }
+const DOW = ['SUN','MON','TUE','WED','THU','FRI','SAT'];
+const dow = iso => DOW[new Date(iso + 'T12:00:00Z').getUTCDay()];
+const hm = m => { m = ((Math.floor(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+function groupsOf(rows){
+  const out = [], seen = {};
+  rows.forEach(r => {
+    const k = r.plan || r.days;
+    if(!seen[k]){ seen[k] = { key: k, name: r.name || '', kind: r.kind || 'regular', days: r.days || 'DEFAULT', df: r.df || '', dt: r.dt || '', steps: [] }; out.push(seen[k]); }
+    seen[k].steps.push(r);
+  });
+  return out;
+}
+function altRuns(g, iso){
+  if(!g.df) return false;
+  const a = Date.UTC(+g.df.slice(0,4), +g.df.slice(5,7) - 1, +g.df.slice(8,10)), b = Date.UTC(+iso.slice(0,4), +iso.slice(5,7) - 1, +iso.slice(8,10));
+  return Math.abs(Math.round((b - a) / 86400000)) % 2 === 0;
+}
+function pickPlan(groups, iso){
+  const day = dow(iso), bh = (data.hol || []).indexOf(iso) >= 0;
+  const set = g => (g.days === 'DEFAULT' || g.days === 'NONE' || !g.days) ? (g.kind === 'extra' ? DOW.concat(['BH']) : []) : g.days.split(',');
+  let g = groups.find(x => x.kind === 'extra' && x.df <= iso && iso <= x.dt && (set(x).indexOf(day) >= 0 || (bh && set(x).indexOf('BH') >= 0)));
+  if(g) return g;
+  g = groups.find(x => x.kind === 'alt' && altRuns(x, iso));
+  if(g) return g;
+  const regs = groups.filter(x => x.kind !== 'extra' && x.kind !== 'alt');
+  if(bh){ g = regs.find(x => set(x).indexOf('BH') >= 0); if(g) return g; }
+  g = regs.find(x => set(x).indexOf(day) >= 0); if(g) return g;
+  return regs.find(x => x.days === 'DEFAULT') || null;
+}
+const tmin = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+function times(steps){
+  const out = []; let last = null, add = 0;
+  steps.forEach(s => {
+    const a = tmin(s.dep), b = tmin(s.arr);
+    const st = a != null ? a : b, en = b != null ? b : a;
+    if(st == null){ out.push(null); return; }
+    let x = st + add;
+    if(last != null && x < last - 120){ add += 1440; x = st + add; }
+    let y = en + add;
+    if(y < x){ add += 1440; y = en + add; }
+    last = y; out.push({ s: x, e: y });
+  });
+  return out;
+}
+
+/* where is each team now */
+function teamNow(t, c){
+  const rows = (data.plans || {})[t.code] || [];
+  if(!rows.length) return null;
+  const iso = dutyIso(c), g = pickPlan(groupsOf(rows), iso);
+  if(!g) return null;
+  const steps = g.steps, T = times(steps);
+  let first = -1, last = -1; T.forEach((x, k) => { if(x){ if(first < 0) first = k; last = k; } });
+  if(first < 0) return null;
+  const t0 = T[first].s; let now = c.min;
+  while(now < t0 - 240) now += 1440;
+  while(now >= t0 + 1200) now -= 1440;
+  let cur = -1; for(let k = 0; k < T.length; k++){ if(T[k] && T[k].s <= now) cur = k; }
+  const lastKnown = k => { for(let i = k; i >= 0; i--){ const w = where(steps[i].to) || where(steps[i].from); if(w) return w; } return null; };
+  if(cur < 0) return { state: 'before', text: 'Starts ' + hm(T[first].s), at: null };
+  if(T[last].e < now - 1 && cur === last) return { state: 'done', text: 'Finished ' + hm(T[last].e), at: null };
+  const s = steps[cur], A = where(s.from), B = where(s.to);
+  if(T[cur].e > T[cur].s && now <= T[cur].e && A && B && A !== B){
+    const path = route(A, B), f = (now - T[cur].s) / (T[cur].e - T[cur].s);
+    const p = path ? along(path, f) : ST[A];
+    return { state: 'moving', text: A + ' → ' + B + ' · arr ' + (s.arr || hm(T[cur].e)), at: p, from: A, to: B };
+  }
+  // a finished journey leaves the team where it arrived; a line like "Break in Howth" names the place itself
+  const here = (A && B) ? B : (A || B || lastKnown(cur - 1));
+  let nx = ''; for(let k = cur + 1; k < T.length; k++){ if(T[k]){ nx = steps[k].dep || steps[k].arr || ''; break; } }
+  const label = /break/i.test(s.from) ? 'Break' : 'At';
+  return { state: 'at', text: (here ? label + ' ' + here : (s.from || 'On duty')) + (nx ? ' · next ' + nx : ''), at: here ? { x: ST[here].x, y: ST[here].y, st: here } : null };
+}
+
+/* ===== drawing ===== */
+const PALETTE = ['#2563EB','#DC2626','#059669','#D97706','#7C3AED','#DB2777','#0891B2','#65A30D','#EA580C','#4F46E5','#0D9488','#B91C1C','#9333EA','#CA8A04','#0284C7','#16A34A','#C026D3','#475569'];
+const colorOf = code => { let h = 0; for(const ch of String(code)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; };
+let selected = '';
+function baseMap(){
+  let s = '<rect x="0" y="0" width="860" height="770" fill="#fff"/>';
+  // sea
+  s += '<path d="M860 0 L700 0 Q690 120 700 200 Q760 240 790 300 Q720 330 650 350 Q560 420 600 470 Q700 560 740 640 Q735 700 720 770 L860 770 Z" fill="#EAF2FB"/>';
+  s += '<text x="790" y="470" class="far" style="fill:#8AA6C8">Irish Sea</text>';
+  LINES.forEach(L => {
+    const pts = L.st.map(p => p[1] + ',' + p[2]).join(' ');
+    s += '<polyline points="' + pts + '" fill="none" stroke="' + L.color + '" stroke-width="' + (L.far ? 3 : 5) + '" stroke-linecap="round" stroke-linejoin="round"' + (L.far ? ' stroke-dasharray="3 7" opacity=".7"' : '') + '/>';
+  });
+  const done = {};
+  LINES.forEach(L => L.st.forEach(([n, x, y]) => {
+    if(done[n]) return; done[n] = 1;
+    const big = BIG.indexOf(n) >= 0, far = FAR.indexOf(n) >= 0;
+    s += '<circle cx="' + x + '" cy="' + y + '" r="' + (big || far ? 4.5 : 3) + '" fill="#fff" stroke="#333" stroke-width="1.5"/>';
+    let lx = x + 7, ly = y + 3, anchor = 'start', rot = '';
+    if(L.id === 'maynooth' && n !== 'Connolly'){
+      if(x >= 264){ lx = x + 3; ly = y - 7; rot = ' transform="rotate(-40 ' + lx + ' ' + ly + ')"'; }
+      else { lx = x - 2; ly = y + 11; rot = ' transform="rotate(40 ' + lx + ' ' + ly + ')"'; }
+    }
+    if(L.id === 'westFar'){ lx = x; ly = y + 15; anchor = 'middle'; }
+    if(L.id === 'howth' && n !== 'Howth Junction'){ lx = x; ly = y + 16; anchor = 'middle'; }
+    if(n === 'Howth'){ lx = x + 8; ly = y + 4; anchor = 'start'; }
+    if(L.id === 'm3' && n !== 'Clonsilla'){ lx = x - 7; anchor = 'end'; }
+    if(n === 'Connolly'){ lx = x - 9; ly = y + 4; anchor = 'end'; }
+    if(n === 'Howth Junction'){ lx = x - 8; ly = y - 4; anchor = 'end'; }
+    if(n === 'Kilbarrack'){ lx = x - 8; ly = y + 4; anchor = 'end'; }
+    s += '<text x="' + lx + '" y="' + ly + '" text-anchor="' + anchor + '" class="' + (far ? 'far' : 'st-label' + (big ? ' big' : '')) + '"' + rot + '>' + esc(n) + (far ? ' (far)' : '') + '</text>';
+  }));
+  return s;
+}
+const BASE = baseMap();
+function draw(){
+  const c = clockNow();
+  $('clock').firstChild.nodeValue = hm(c.min) + (OVERRIDE ? ' (test)' : '');
+  $('dateTxt').textContent = new Date(dutyIso(c) + 'T12:00:00Z').toLocaleDateString('en-IE', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const list = (data.teams || []).map(t => ({ t, n: teamNow(t, c) })).filter(x => x.n);
+  // teams at the same station are spread around it
+  const groups = {};
+  list.forEach(x => { if(x.n.at && x.n.state === 'at'){ const k = x.n.at.st; (groups[k] = groups[k] || []).push(x); } });
+  Object.values(groups).forEach(g => { if(g.length < 2) return; g.forEach((x, i) => { const a = (i / g.length) * Math.PI * 2 - Math.PI / 2, r = 13 + g.length * 1.5; x.n.at = { x: x.n.at.x + Math.cos(a) * r, y: x.n.at.y + Math.sin(a) * r, st: x.n.at.st }; }); });
+  let m = BASE;
+  list.filter(x => x.n.at && (x.n.state === 'at' || x.n.state === 'moving')).sort((a, b) => (a.n.state === 'moving') - (b.n.state === 'moving')).forEach(x => {
+    const col = colorOf(x.t.code), p = x.n.at, mv = x.n.state === 'moving';
+    m += '<g class="team' + (mv ? ' mv' : '') + (selected === x.t.code ? ' sel' : '') + '" data-code="' + esc(x.t.code) + '" transform="translate(' + p.x.toFixed(1) + ',' + p.y.toFixed(1) + ')">' +
+      '<title>' + esc(x.t.name + ' — ' + x.n.text) + '</title>' +
+      (mv ? '<circle class="halo" r="12" fill="' + col + '" opacity=".5"/>' : '') +
+      '<circle class="core" r="11" fill="' + col + '" stroke="#fff" stroke-width="2"/>' +
+      '<text class="tlabel" text-anchor="middle" y="3.5">' + esc(x.t.code) + '</text>' +
+      (selected === x.t.code ? '<text class="tname" y="-15" text-anchor="middle">' + esc(x.t.name) + '</text>' : '') + '</g>';
+  });
+  $('map').innerHTML = m;
+  // side list
+  const crewOf = code => ((data.crew || {})[code] || []).filter(p => p.names && p.names.length).map(p => p.names.join(', ')).join(' · ');
+  const row = x => '<div class="tm' + (x.n.state === 'moving' ? ' mv' : '') + (x.n.state === 'before' || x.n.state === 'done' ? ' off' : '') + (selected === x.t.code ? ' sel' : '') + '" data-code="' + esc(x.t.code) + '">' +
+    '<div class="dot" style="background:' + colorOf(x.t.code) + '">' + esc(x.t.code) + '</div><div><b>' + esc(x.t.name) + '</b><div class="s">' + esc(x.n.text) + '</div>' + (crewOf(x.t.code) ? '<div class="c">' + esc(crewOf(x.t.code)) + '</div>' : '') + '</div></div>';
+  const mv = list.filter(x => x.n.state === 'moving'), at = list.filter(x => x.n.state === 'at'), before = list.filter(x => x.n.state === 'before'), done = list.filter(x => x.n.state === 'done');
+  $('side').innerHTML = '<h3>On the train (' + mv.length + ')</h3>' + (mv.map(row).join('') || '<div class="tm off"><div class="s">Nobody on a train now</div></div>') +
+    '<h3>At a station (' + at.length + ')</h3>' + at.map(row).join('') +
+    (before.length ? '<h3>Not started yet (' + before.length + ')</h3>' + before.map(row).join('') : '') +
+    (done.length ? '<h3>Finished (' + done.length + ')</h3>' + done.map(row).join('') : '');
+}
+function pick(e){ const g = e.target.closest('[data-code]'); if(!g) return; selected = selected === g.dataset.code ? '' : g.dataset.code; draw(); }
+$('map').addEventListener('click', pick); $('side').addEventListener('click', pick);
+$('refresh').onclick = load;
+draw(); load();
+setInterval(draw, 10000);          // positions move every 10 seconds
+setInterval(load, 5 * 60000);      // plans and crews refresh every 5 minutes
+</script>
+</body>
+</html>
